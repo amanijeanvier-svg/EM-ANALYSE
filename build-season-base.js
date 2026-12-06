@@ -1,8 +1,11 @@
 // Construit data/season-base.json : tous les matchs JOUÉS de la saison, 16 championnats, avec leurs statistiques (source : football-data.co.uk).
 // Usage : node tools/build-season-base.js [codeSaison]   (ex. 2627 pour 2026/27 ; par défaut : saison en cours). Nécessite Node 18+ (fetch).
 // Un championnat qui échoue garde ses anciens matchs ; rien n'est écrit si aucun téléchargement n'a réussi.
-const fs = require('fs'), path = require('path'), F = require('../js/ea-fdata.js');
-const OUT = path.join(__dirname, '..', 'data', 'season-base.json');
+const fs = require('fs'), path = require('path');
+// Deux dispositions possibles : dépôt « à plat » (tout à la racine) ou avec dossiers (js/, data/, tools/). Détecté automatiquement.
+const FLAT = fs.existsSync(path.join(__dirname, 'ea-fdata.js'));
+const F = require(FLAT ? './ea-fdata.js' : '../js/ea-fdata.js');
+const OUT = FLAT ? path.join(__dirname, 'season-base.json') : path.join(__dirname, '..', 'data', 'season-base.json');
 (async () => {
   const code = process.argv[2] || F.seasonCode(new Date()), label = F.seasonLabel(code);
   let old = { rows: [] }; try { old = JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch (e) { }

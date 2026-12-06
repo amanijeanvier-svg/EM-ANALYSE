@@ -3234,7 +3234,9 @@ try {
   }
   function loadBase(auto) {
     var say = function (t, ok) { S.baseMsg = { t: t, ok: !!ok }; try { if (document.getElementById('edbRoot')) render(); } catch (e) { } };
-    return fetch('data/season-base.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
+    // le fichier est cherché à la racine (dépôt « à plat »), puis dans data/ (dépôt avec dossiers)
+    var grab = function (paths) { var q = paths.shift(); return fetch(q, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).catch(function (e) { if (paths.length) return grab(paths); throw e; }); };
+    return grab(['season-base.json', 'data/season-base.json']).then(function (j) {
       if (!j || !Array.isArray(j.rows) || !j.rows.length) { if (!auto) say('La base de saison est encore vide : elle se remplit quand la mise à jour GitHub a tourné (README, « Base de saison »). En attendant, importez les fichiers CSV de football-data.co.uk avec le bouton ci-dessous.', false); return; }
       var res = st().initialize([{ rows: keepUserData(j.rows) }]);
       try { localStorage.setItem('ea_base_loaded_at', String(Date.now())); } catch (e) { }
