@@ -1,0 +1,76 @@
+/* ===== js/ea-fdata.js — EA BASE DE SAISON (football-data.co.uk) =====
+   Convertit les fichiers CSV de football-data.co.uk (un par championnat et par saison) en matchs pour EA DATABASE.
+   Colonnes lues : Div, Date, HomeTeam, AwayTeam, FTHG, FTAG, HS/AS (tirs), HST/AST (tirs cadrés), HC/AC (corners), HF/AF (fautes),
+   HY/AY (jaunes), HR/AR (rouges). Cartons = jaunes + rouges. Possession et xG n'existent PAS dans cette source : ils restent UNKNOWN (jamais inventés).
+   Un match sans score (pas encore joué) est ignoré. Module pur (aucun DOM) : utilisé par l'application ET par tools/build-season-base.js. */
+(function (root) {
+  'use strict';
+  var VERSION = 'EA-FDATA-1.0';
+  // 16 championnats qui fournissent tirs / tirs cadrés / corners / cartons. Les coupes d'Europe n'existent pas dans cette source.
+  var DIVS = {
+    E0: ['Angleterre', 'Premier League'], E1: ['Angleterre', 'Championship'], SC0: ['Écosse', 'Scottish Premiership'],
+    D1: ['Allemagne', 'Bundesliga'], D2: ['Allemagne', '2. Bundesliga'], I1: ['Italie', 'Serie A'], I2: ['Italie', 'Serie B'],
+    SP1: ['Espagne', 'La Liga'], SP2: ['Espagne', 'Segunda División'], F1: ['France', 'Ligue 1'], F2: ['France', 'Ligue 2'],
+    N1: ['Pays-Bas', 'Eredivisie'], B1: ['Belgique', 'Pro League'], P1: ['Portugal', 'Liga Portugal'], T1: ['Turquie', 'Süper Lig'], G1: ['Grèce', 'Super League']
+  };
+  // Noms abrégés de la source -> noms courants. Table volontairement courte et SÛRE : tout nom inconnu reste tel quel (à compléter).
+  var ALIASES = { 'Man City': 'Manchester City', 'Man United': 'Manchester United', "Nott'm Forest": 'Nottingham Forest', 'Ath Madrid': 'Atlético Madrid',
+    'Ath Bilbao': 'Athletic Bilbao', 'Sociedad': 'Real Sociedad', 'Betis': 'Real Betis', 'Vallecano': 'Rayo Vallecano', 'Espanol': 'Espanyol', 'Celta': 'Celta Vigo',
+    "M'gladbach": 'Borussia Mönchengladbach', 'Dortmund': 'Borussia Dortmund', 'Leverkusen': 'Bayer Leverkusen', 'Ein Frankfurt': 'Eintracht Francfort', 'Paris SG': 'Paris Saint-Germain' };
+
+  function seasonCode(d) { d = d || new Date(); var y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, a = m >= 7 ? y : y - 1; return String(a).slice(2) + String(a + 1).slice(2); }
+  function seasonLabel(code) { return '20' + code.slice(0, 2) + '/' + code.slice(2); }
+  function url(code, div) { return 'https://www.football-data.co.uk/mmz4281/' + code + '/' + div + '.csv'; }
+
+  // Lecteur CSV : virgules, guillemets, BOM, fins de ligne Windows.
+  function csv(text) {
+    var t = String(text || '').replace(/^\uFEFF/, ''), rows = [], row = [], cur = '', q = false, i, c;
+    for (i = 0; i < t.length; i++) {
+      c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else if (c !== '\r') cur += c;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(function (r) { return r.length > 1 || (r[0] || '').trim() !== ''; });
+  }
+  function isFdata(text) { var h = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] || ''; return /HomeTeam/.test(h) && /AwayTeam/.test(h) && /FTHG/.test(h); }
+  function isoDate(s) {
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(String(s || '').trim()); if (!m) return null;
+    var y = m[3].length === 2 ? 2000 + (+m[3]) : +m[3], mo = +m[2], d = +m[1];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  }
+  function n(v) { if (v == null) return null; v = String(v).trim(); if (v === '') return null; var x = Number(v); return isFinite(x) ? x : null; }
+  function team(s) { s = String(s || '').trim(); return ALIASES[s] || s; }
+  function sum(a, b) { return a == null || b == null ? a == null ? b : a : a + b; }
+
+  // opts : { div, season ('2627') }. Renvoie { rows, skipped, total, issues }.
+  function parse(text, opts) {
+    opts = opts || {};
+    var T = csv(text), out = { rows: [], skipped: 0, total: 0, issues: [] };
+    if (T.length < 2) { out.issues.push('fichier vide'); return out; }
+    var H = {}; T[0].forEach(function (h, i) { H[String(h).replace(/^\uFEFF/, '').trim()] = i; });
+    ['HomeTeam', 'AwayTeam', 'FTHG', 'FTAG', 'Date'].forEach(function (k) { if (H[k] == null) out.issues.push('colonne absente : ' + k); });
+    if (out.issues.length) return out;
+    var get = function (r, k) { return H[k] == null ? null : r[H[k]]; };
+    T.slice(1).forEach(function (r) {
+      out.total++;
+      var div = (get(r, 'Div') || opts.div || '').trim(), d = isoDate(get(r, 'Date')), hs = n(get(r, 'FTHG')), as = n(get(r, 'FTAG')), h = team(get(r, 'HomeTeam')), a = team(get(r, 'AwayTeam'));
+      if (!d || hs == null || as == null || !h || !a) { out.skipped++; return; }
+      var info = DIVS[div] || [null, div || null], rec = { sport: 'football', div: div || null, country: info[0], competition: info[1], season: opts.season ? seasonLabel(opts.season) : null,
+        date: d, home: h, away: a, hs: hs, as: as, source: 'FOOTBALL-DATA',
+        shots_h: n(get(r, 'HS')), shots_a: n(get(r, 'AS')), sot_h: n(get(r, 'HST')), sot_a: n(get(r, 'AST')), corners_h: n(get(r, 'HC')), corners_a: n(get(r, 'AC')),
+        fouls_h: n(get(r, 'HF')), fouls_a: n(get(r, 'AF')), cards_h: sum(n(get(r, 'HY')), n(get(r, 'HR'))), cards_a: sum(n(get(r, 'AY')), n(get(r, 'AR'))) };
+      Object.keys(rec).forEach(function (k) { if (rec[k] == null) delete rec[k]; });   // pas de null : une stat absente reste UNKNOWN
+      out.rows.push(rec);
+    });
+    return out;
+  }
+
+  var api = { VERSION: VERSION, DIVS: DIVS, ALIASES: ALIASES, seasonCode: seasonCode, seasonLabel: seasonLabel, url: url, csv: csv, isFdata: isFdata, isoDate: isoDate, parse: parse };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.EAFD = api;
+})(typeof window !== 'undefined' ? window : globalThis);

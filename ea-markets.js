@@ -113,8 +113,10 @@
   }
 
   /* ---------- Poisson pour les marchés statistiques (corners / tirs cadrés / cartons) ---------- */
-  function poissonOver(mean, line) {
+  function poissonOver(mean, line, kind) {
     if (!(mean > 0)) return null;
+    // EA TIRS : si le module js/ea-shots.js est chargé, loi binomiale négative (les tirs / corners varient plus que Poisson) ; sinon Poisson comme avant.
+    if (kind && root.EAS && root.EAS.DISP && root.EAS.DISP[kind]) return root.EAS.over(mean, line, root.EAS.DISP[kind]);
     var k, p = Math.exp(-mean), cdf = 0, kmax = Math.floor(line);
     for (k = 0; k <= kmax; k++) { cdf += p; p *= mean / (k + 1); }
     return clamp(1 - cdf, 0, 1);
@@ -217,7 +219,7 @@
       if (!st || !isNum(st.a) || !isNum(st.b)) { unavailable.push({ family: 'STAT', market: s[1], reason: 'moyennes de ' + s[1] + ' non saisies pour les deux équipes : marché non calculable de façon fiable' }); return; }
       var total = st.a + st.b, base0 = Math.max(s[3], Math.floor(total) - 0.5), lines = [base0 - 1, base0, base0 + 1].filter(function (l) { return l >= s[3] - 1 && l > 0; });
       lines.forEach(function (L) {
-        var po = poissonOver(total, L); if (po == null) return;
+        var po = poissonOver(total, L, s[0] === 'corners' ? 'corners' : s[0] === 'shots' ? 'sot_total' : 'cards'); if (po == null) return;
         out.push(entry('stat:' + s[0] + ':over:' + L, 'STAT', 'Plus de ' + L + ' ' + s[2], po, { type: 'statLine', stat: s[0], op: 'over', line: L }, { reliability: 'stat', note: 'Poisson sur la somme des moyennes saisies, sans variance observée : fiabilité limitée' }));
         out.push(entry('stat:' + s[0] + ':under:' + L, 'STAT', 'Moins de ' + L + ' ' + s[2], 1 - po, { type: 'statLine', stat: s[0], op: 'under', line: L }, { reliability: 'stat', note: 'Poisson sur la somme des moyennes saisies, sans variance observée : fiabilité limitée' }));
       });
