@@ -1,3 +1,25 @@
+## EA BASE DE SAISON + PROTECTION DES DONNÉES (cache v48)
+**Constat** : tout l'historique (287 matchs) était dans le stockage du navigateur ; « effacer les données de sites » le supprime entièrement. Il n'existait ni sauvegarde automatique, ni copie hors du navigateur, ni base de départ.
+**Ajouté**
+- `js/ea-fdata.js` (embarqué) : lit les CSV de football-data.co.uk (16 championnats : score, tirs, tirs cadrés, corners, fautes, cartons = jaunes + rouges). Possession / xG / coupes d'Europe : absents de cette source, jamais inventés.
+- `tools/build-season-base.js` + `.github/workflows/update-base.yml` : GitHub télécharge chaque jour les fichiers et écrit `data/season-base.json` (un championnat en échec garde ses anciens matchs ; rien n'est écrit si tout échoue). `data/season-base.json` est livré VIDE : il se remplit au premier « Run workflow ».
+- EA DATABASE : bloc « Base de saison » ; chargement automatique au démarrage si la base n'a jamais été chargée (ou après effacement) et rafraîchissement tous les 6 jours ; import de plusieurs fichiers CSV à la fois ; les matchs saisis par l'utilisateur ne sont jamais écrasés. Service worker : `data/` en réseau d'abord.
+- Protection (`ea-safe`) : demande de stockage durable au navigateur ; rappel de sauvegarde (3 jours / 10 nouveaux matchs) ; bouton « Envoyer » (feuille de partage : Drive, WhatsApp, e-mail) ; proposition de restauration si aucune donnée ; conseil de nettoyage (« Images et fichiers en cache » seulement). L'export contient maintenant aussi les fiches, le journal « Mon suivi » et le profil de risque.
+- Limites : le stockage durable n'empêche PAS un effacement manuel ; seule une copie hors du navigateur protège. Le workflow GitHub n'a pas pu être exécuté ici (pas d'accès réseau).
+- Tests : `node tests/run-fdata.js` (17), `node tests/run-builder.js` (6, réseau simulé), `python3 tests/browser-safe.py` (18, navigateur : effacement simulé puis rechargement).
+
+## EA TIRS — 7 paris retenus, tirs d'une équipe, tirs des deux équipes, loi corrigée (cache v47)
+**Demande** : travail sérieux sur les tirs cadrés, les tirs totaux et les corners ; passer de 5 à 7 paris retenus en ajoutant le total de tirs d'UNE équipe et le total de tirs des DEUX équipes.
+**Constat (code réel)** : un seul pari de tirs (tirs cadrés cumulés, Poisson) ; aucun champ pour les tirs totaux ; corners / tirs cadrés / cartons calculés par une loi de Poisson (variance = moyenne), qui annonce des probabilités trop sûres car ces statistiques varient davantage d'un match à l'autre.
+**Ajouté / corrigé**
+- Nouveau module pur `js/ea-shots.js` (embarqué, bloc `ea-shots`) : loi **binomiale négative** (variance = moyenne × dispersion) pour corners, tirs cadrés cumulés, cartons, tirs d'une équipe, tirs totaux. Dispersions PROVISOIRES (1,15 corners · 1,35 tirs cadrés cumulés · 1,30 tirs cadrés d'une équipe · 1,45 tirs totaux) : repères généraux, NON calibrés sur votre historique.
+- Deux nouveaux champs de saisie : **Tirs totaux** de chaque équipe (moyenne).
+- **7 paris retenus** (football). Pari 6 : tirs d'une équipe (équipe × tirs cadrés / tirs totaux, ligne choisie selon votre profil de risque). Pari 7 : tirs totaux des deux équipes. Cartons = premier sacrifié s'il y a plus de 7 candidats (comme avec 5). Basket inchangé (5).
+- **Rien d'inventé** : sans moyenne saisie, pas de pari de tirs ; tirs totaux inférieurs aux tirs cadrés → paris « tirs totaux » refusés ; le total des deux équipes ne se déduit des totaux par équipe que si les DEUX sont saisis.
+- Règlement : cases « tirs cadrés / tirs totaux réels » par équipe et pour les deux équipes (uniquement celles nécessaires aux paris retenus). Catalogue « tous les marchés » : lignes de corners / tirs / cartons calculées avec la même loi (cohérence avec les paris).
+- **Limite assumée** : aucune application ne peut garantir 1 erreur sur 100 ; une ligne à ~55 % se perd 45 fois sur 100. Les moyennes saisies ne tiennent pas compte de l'adversaire (aucun champ « tirs concédés »).
+- Tests : `node tests/run-shots.js` (26) et `python3 tests/browser-shots.py` (14, navigateur) ; non-régression `tests/browser-regression.py` 73/73 et 7 suites `run-*.js` inchangées.
+
 ## EA FICHE DE MATCH, RECHERCHE ET STYLE « JEU VIDÉO » (cache v46)
 **Demande** : dans Recherche, afficher un match analysé comme la fiche manuscrite de l'utilisateur (deux scores prédits, total de corners, les deux marquent, vainqueur, total de tirs cadrés, V1 / X / V2) et ne donner comme probabilités que V1, X et V2 ; valider le BTTS avec des bases solides issues de tout le système ; donner un look jeu vidéo propre avec lumières.
 - **Fiche de match** (`js/ea-fiche.js`, embarqué, bloc `ea-fiche`) affichée dans l'onglet Recherche (football). Une fiche est enregistrée à chaque analyse (`ea_fiches_v1`, 400 max, sur l'appareil) et complétée au règlement (score et stats finales) ; l'analyse du jour sans fiche et les anciens matchs réglés (TRACK) sont reconstruits et signalés « reconstruit ». Les équipes se tapent dans n'importe quel ordre.

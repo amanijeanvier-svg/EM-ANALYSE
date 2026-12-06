@@ -7,7 +7,7 @@
    d'autre à ce fichier. C'est ce qui garantit que les utilisateurs
    reçoivent la nouvelle version sans avoir à désinstaller/réinstaller.
 ================================================================= */
-const CACHE_NAME = 'ea-cabinet-cache-v46';
+const CACHE_NAME = 'ea-cabinet-cache-v48';
 // index.html embarque désormais tout le code Pro 3.0 (CSS + modules JS) : seuls les fichiers
 // statiques ci-dessous sont pré-cachés. Chaque fichier est ajouté séparément — avant, un seul
 // 404 dans cache.addAll() faisait échouer toute l'installation et l'app restait sur l'ancienne version.
@@ -53,7 +53,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Code applicatif (js/ et css/) : réseau d'abord (mises à jour immédiates), cache en repli hors-ligne.
-  if (req.method === 'GET' && /\/(js|css)\/[^/]+$/.test(new URL(req.url).pathname)) {
+  if (req.method === 'GET' && /\/(js|css|data)\/[^/]+$/.test(new URL(req.url).pathname)) {
     event.respondWith(
       fetch(req).then((res) => { const c = res.clone(); caches.open(CACHE_NAME).then((cache) => cache.put(req, c)); return res; })
         .catch(() => caches.match(req))

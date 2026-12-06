@@ -957,13 +957,13 @@ html[data-fx="max"] body::after{ content:""; position:fixed; inset:0; pointer-ev
             <div style="display:flex; flex-direction:column; gap:8px;">
               <div class="standing-inputs"><div><label>A — xG (moy.)</label><input type="number" step="0.1" id="xgA" placeholder="1.8"></div><div><label>A — xGA (moy.)</label><input type="number" step="0.1" id="xgaA" placeholder="1.1"></div></div>
               <div class="standing-inputs"><div><label>A — Tirs cadrés</label><input type="number" step="0.1" id="shotsA" placeholder="5.2"></div><div><label>A — Corners</label><input type="number" step="0.1" id="cornersA" placeholder="6.1"></div></div>
-              <div class="standing-inputs"><div><label>A — Cartons (moy.)</label><input type="number" step="0.1" id="cardsA" placeholder="2.1"></div><div></div></div>
+              <div class="standing-inputs"><div><label>A — Cartons (moy.)</label><input type="number" step="0.1" id="cardsA" placeholder="2.1"></div><div><label>A — Tirs totaux</label><input type="number" step="0.1" id="shotsAllA" placeholder="13.5"></div></div>
               <div class="standing-inputs"><div><label>A — Occasions nettes</label><input type="number" step="0.1" id="chancesA" placeholder="3.0"></div><div><label>A — Possession %</label><input type="number" step="1" id="possA" placeholder="54"></div></div>
             </div>
             <div style="display:flex; flex-direction:column; gap:8px;">
               <div class="standing-inputs"><div><label>B — xG (moy.)</label><input type="number" step="0.1" id="xgB" placeholder="1.2"></div><div><label>B — xGA (moy.)</label><input type="number" step="0.1" id="xgaB" placeholder="1.6"></div></div>
               <div class="standing-inputs"><div><label>B — Tirs cadrés</label><input type="number" step="0.1" id="shotsB" placeholder="3.8"></div><div><label>B — Corners</label><input type="number" step="0.1" id="cornersB" placeholder="4.4"></div></div>
-              <div class="standing-inputs"><div><label>B — Cartons (moy.)</label><input type="number" step="0.1" id="cardsB" placeholder="1.8"></div><div></div></div>
+              <div class="standing-inputs"><div><label>B — Cartons (moy.)</label><input type="number" step="0.1" id="cardsB" placeholder="1.8"></div><div><label>B — Tirs totaux</label><input type="number" step="0.1" id="shotsAllB" placeholder="10.2"></div></div>
               <div class="standing-inputs"><div><label>B — Occasions nettes</label><input type="number" step="0.1" id="chancesB" placeholder="2.1"></div><div><label>B — Possession %</label><input type="number" step="1" id="possB" placeholder="46"></div></div>
             </div>
             <div style="grid-column:1/-1; border-top:1px solid var(--line); margin-top:4px; padding-top:12px;">
@@ -3185,7 +3185,8 @@ try {
     var s = st(), m = s.meta(), all = s.played({}), ms = s.played(Object.assign(filt(), S.team.trim() && S.sec !== 'h2h' && S.sec !== 'teams' && S.sec !== 'form' && S.sec !== 'trends' && S.sec !== 'ha' ? { team: S.team.trim() } : {}));
     var h = '<div class="pro-card"><h3>📊 EA DATABASE ' + (m.state === 'READY' ? '🟢 READY' : '⚪ VIDE') + '</h3>' + kv('Version', esc(m.name)) + kv('Dernière mise à jour', esc(m.lastUpdate ? m.lastUpdate.slice(0, 10) : '—')) + kv('Dernier match traité', esc(m.lastProcessed || '—')) + kv('Matchs · équipes · compétitions', m.matches + ' · ' + m.teams + ' · ' + m.competitions) + (m.quarantined ? kv('⚠️ Quarantaine (anomalies)', m.quarantined) : '')
       + '<p class="pro-dim">Source : ' + esc(D.provider.name) + ' · fonctionne hors connexion.</p><button class="pro-btn" onclick="EA.dbui.rebuild()">Reconstruire depuis l\'historique</button> <button class="pro-btn" onclick="EA.dbui.fullRebuild()">FULL REBUILD (réparation)</button></div>';
-    h += '<div class="pro-card"><h3>Importer des matchs (CSV ou sauvegarde JSON)</h3><textarea class="pro-in" id="edbCsv" rows="3" placeholder="date;domicile;extérieur;compétition;saison;hs;as;corners_h;corners_a;sot_h;sot_a">' + esc(S.csv) + '</textarea><button class="pro-btn" onclick="EA.dbui.importCsv()">Importer</button> <label class="pro-btn" style="display:inline-block;cursor:pointer">📂 Choisir le fichier .json / .csv<input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" style="display:none" onchange="EA.dbui.importFile(this)"></label><p class="pro-dim">Colonnes facultatives : shots_h/a, sot_h/a, corners_h/a, cards_h/a, xg_h/a… Une cellule vide reste UNKNOWN.</p></div>';
+    h += '<div class="pro-card"><h3>🌍 Base de saison (16 championnats)</h3><p class="pro-dim">Résultats et statistiques (tirs, tirs cadrés, corners, fautes, cartons) depuis le début de la saison. Source : football-data.co.uk. Possession et xG : non disponibles dans cette source (restent UNKNOWN). Coupes d\'Europe : non couvertes.</p><button class="pro-btn" onclick="EA.dbui.loadBase()">🔄 Charger / mettre à jour la base de saison</button>' + (S.baseMsg ? '<p class="pro-dim" style="color:' + (S.baseMsg.ok ? 'var(--teal,#6EE7B7)' : 'var(--gold,#f2c14e)') + '">' + esc(S.baseMsg.t) + '</p>' : '') + '</div>';
+    h += '<div class="pro-card"><h3>Importer des matchs (CSV ou sauvegarde JSON)</h3><textarea class="pro-in" id="edbCsv" rows="3" placeholder="date;domicile;extérieur;compétition;saison;hs;as;corners_h;corners_a;sot_h;sot_a">' + esc(S.csv) + '</textarea><button class="pro-btn" onclick="EA.dbui.importCsv()">Importer</button> <label class="pro-btn" style="display:inline-block;cursor:pointer">📂 Choisir le fichier .json / .csv<input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" multiple style="display:none" onchange="EA.dbui.importFile(this)"></label><p class="pro-dim">Colonnes facultatives : shots_h/a, sot_h/a, corners_h/a, cards_h/a, xg_h/a… Une cellule vide reste UNKNOWN.</p></div>';
     if (S.log) h += '<div class="pro-card"><h3>INITIALISATION DATABASE</h3><p>' + '█'.repeat(S.log.steps.length > 10 ? 10 : S.log.steps.length) + '░'.repeat(10 - Math.min(10, S.log.steps.length)) + ' ' + Math.min(100, Math.round(S.log.steps.length / 11 * 100)) + ' %</p><p>' + (S.log.error ? '⚠️ ' + esc(S.log.error) + (S.log.restored ? ' → RESTORE PREVIOUS STATE (base précédente conservée)' : '') : S.log.ready ? '━━━━━━━━━━━━<br>🟢 EA DATABASE READY<br>━━━━━━━━━━━━' : '⚪ aucune donnée') + '</p>' + S.log.steps.map(function (x) { return kv('✓ ' + x.step, esc(x.detail)); }).join('') + '</div>';
     h += '<div class="pro-card"><h3>Filtres</h3><div class="pro-fields">' + '<select class="pro-in" id="edbSport">' + opts(['football', 'basketball'], S.sport, 'Sport') + '</select><select class="pro-in" id="edbComp">' + opts(uniq(all, 'competition'), S.comp, 'Compétition') + '</select><select class="pro-in" id="edbSeason">' + opts(uniq(all, 'season'), S.season, 'Saison') + '</select>'
       + '<input class="pro-in" id="edbTeam" placeholder="Équipe" value="' + esc(S.team) + '"><input class="pro-in" id="edbTeam2" placeholder="Adversaire (H2H)" value="' + esc(S.team2) + '"><select class="pro-in" id="edbVenue">' + opts(['home', 'away'], S.venue, 'Dom./Ext.') + '</select><input class="pro-in" id="edbLast" inputmode="numeric" placeholder="Nb de matchs" value="' + esc(S.last) + '"></div></div>';
@@ -3211,12 +3212,36 @@ try {
       var p; try { p = JSON.parse(tx); } catch (e) { S.log = { steps: [], ready: false, error: 'JSON illisible ou incomplet (' + e.message + '). Le collage a probablement été coupé : utilise plutôt « Choisir le fichier .json ».' }; render(); return; }
       rows = Array.isArray(p) ? p : D.fromBackup(p);
       if (!Array.isArray(p) && !rows.length) { S.log = { steps: [], ready: false, error: 'Sauvegarde lue, mais aucun match avec score final n\'y figure (clés track / db / ea_pro_memory vides).' }; render(); return; }
+    } else if (window.EAFD && EAFD.isFdata(tx)) {   // fichier football-data.co.uk (E0.csv, SP1.csv…) : tirs, tirs cadrés, corners, fautes, cartons
+      var fp = EAFD.parse(tx, {}); if (fp.issues.length) { S.log = { steps: [], ready: false, error: 'Fichier football-data illisible : ' + fp.issues.join(', ') }; render(); return; }
+      rows = keepUserData(fp.rows);
     } else rows = D.parseCSV(text);
     var n0 = rows.length; rows = D.dedupeRows(rows);
     S.log = st().initialize([{ rows: rows }]); S.log.steps.unshift({ step: '0. Source', detail: n0 + ' match(s) lus, ' + rows.length + ' après dédoublonnage' }); if (S.log.ready) S.csv = ''; render();
   }
   function importCsv() { var t = document.getElementById('edbCsv'); S.csv = t ? t.value : ''; importText(S.csv); }
-  function importFile(inp) { var f = inp && inp.files && inp.files[0]; if (!f) return; var rd = new FileReader(); rd.onload = function () { importText(String(rd.result || '')); }; rd.onerror = function () { S.log = { steps: [], ready: false, error: 'Lecture du fichier impossible.' }; render(); }; rd.readAsText(f); inp.value = ''; }
+  function importFile(inp) {   // un ou plusieurs fichiers à la fois (ex. les 16 CSV de football-data) : chacun est fusionné, rien n'est écrasé
+    var fl = inp && inp.files ? Array.prototype.slice.call(inp.files) : []; if (!fl.length) return; var texts = [], left = fl.length, bad = false;
+    fl.forEach(function (f, i) { var rd = new FileReader(); rd.onload = function () { texts[i] = String(rd.result || ''); done(); }; rd.onerror = function () { bad = true; texts[i] = ''; done(); }; rd.readAsText(f); });
+    function done() { if (--left > 0) return; texts.forEach(function (t) { if (t) importText(t); }); if (bad) { S.log = { steps: [], ready: false, error: 'Un des fichiers n\'a pas pu être lu.' }; render(); } }
+    inp.value = '';
+  }
+  // BASE DE SAISON : data/season-base.json (16 championnats, générée chaque jour par GitHub depuis football-data.co.uk). Fusionne, n'écrase pas vos propres matchs.
+  function keepUserData(rows) {   // ne touche jamais à un match saisi par vous (même date, mêmes équipes) : vos données restent prioritaires
+    var k = function (x) { return String(x == null ? '' : x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }, mine = {}, ms = st().load().matches;
+    Object.keys(ms).forEach(function (id) { var m = ms[id]; if (m.source !== 'FOOTBALL-DATA') mine[m.date + '|' + k(m.home) + '|' + k(m.away)] = 1; });
+    return rows.filter(function (r) { return !mine[r.date + '|' + k(r.home) + '|' + k(r.away)]; });
+  }
+  function loadBase(auto) {
+    var say = function (t, ok) { S.baseMsg = { t: t, ok: !!ok }; try { if (document.getElementById('edbRoot')) render(); } catch (e) { } };
+    return fetch('data/season-base.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
+      if (!j || !Array.isArray(j.rows) || !j.rows.length) { if (!auto) say('La base de saison est encore vide : elle se remplit quand la mise à jour GitHub a tourné (README, « Base de saison »). En attendant, importez les fichiers CSV de football-data.co.uk avec le bouton ci-dessous.', false); return; }
+      var res = st().initialize([{ rows: keepUserData(j.rows) }]);
+      try { localStorage.setItem('ea_base_loaded_at', String(Date.now())); } catch (e) { }
+      say('Base de saison chargée : ' + j.rows.length + ' matchs (' + (j.season || '?') + ', ' + Object.keys(j.leagues || {}).length + ' championnats) — ' + res.result.added + ' ajoutés, ' + res.result.updated + ' mis à jour. Fichier généré le ' + (j.generatedAt ? j.generatedAt.slice(0, 10) : '?') + '.', true);
+    }).catch(function (e) { if (!auto) say('Base de saison indisponible (' + e.message + ') : êtes-vous hors ligne ? Réessayez avec du réseau.', false); });
+  }
+  function baseDue() { var t = 0; try { t = +localStorage.getItem('ea_base_loaded_at') || 0; } catch (e) { } return !t || Date.now() - t > 6 * 864e5; }   // jamais chargée (ou données effacées) ou vieille de plus de 6 jours
   function mount() {
     if (document.getElementById('view-edb')) return;
     var tabs = document.querySelector('.tab[data-tab="pro"]'), v = document.querySelector('.view'); if (!tabs || !v) return;
@@ -3231,10 +3256,10 @@ try {
   function analyze() { var v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }; S.inp = { home: v('edbH'), away: v('edbA'), market: v('edbM') || 'over:2.5', p: v('edbP'), odds: v('edbO'), oo: v('edbOO') };
     var num = function (x) { var n = parseFloat(String(x).replace(',', '.')); return isFinite(n) ? n : null; }, P = num(S.inp.p);
     S.analysis = EA.dbintel.analyze(st(), { sport: S.sport || 'football', competition: S.comp || undefined, home: S.inp.home, away: S.inp.away, market: S.inp.market, modelP: P == null ? null : P / 100, odds: num(S.inp.odds), oddsOther: S.inp.oo.split(/[;,\s]+/).map(num).filter(function (x) { return x != null; }) }); st().log('MODEL', 'Analyse ' + S.inp.home + ' – ' + S.inp.away + ' · ' + S.inp.market + ' → ' + S.analysis.decision); st().saveNow(); render(); }
-  EA.dbui = { h: { esc: esc, kv: kv, card: card, pct: pct, a2: a2, prov: prov, pager: pager, S: S, st: st, render: render, proRecs: proRecs, filt: filt, rowsR: rowsR }, fullRebuild: fullRebuild, extra: {}, extraSecs: [], setSection: function (x) { S.sec = x; S.page = 0; render(); }, analyze: analyze, sources: sources, rebuild: rebuild, importCsv: importCsv, importText: importText, importFile: importFile, render: render, store: st };
+  EA.dbui = { h: { esc: esc, kv: kv, card: card, pct: pct, a2: a2, prov: prov, pager: pager, S: S, st: st, render: render, proRecs: proRecs, filt: filt, rowsR: rowsR }, fullRebuild: fullRebuild, loadBase: loadBase, extra: {}, extraSecs: [], setSection: function (x) { S.sec = x; S.page = 0; render(); }, analyze: analyze, sources: sources, rebuild: rebuild, importCsv: importCsv, importText: importText, importFile: importFile, render: render, store: st };
   function injectStyle() { if (document.getElementById('edbStyle')) return; var s = document.createElement('style'); s.id = 'edbStyle'; s.textContent = '#edbRoot{max-width:100%;overflow-x:hidden}#edbRoot .pro-kv span{overflow-wrap:anywhere}#edbRoot .pro-btn{min-height:40px}#edbRoot .pro-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}#edbRoot details{margin:6px 0}#edbRoot summary{cursor:pointer;padding:6px 0;overflow-wrap:anywhere}#edbRoot textarea.pro-in{min-height:84px}'; try { (document.head || document.documentElement).appendChild(s); } catch (e) { } }
   function autoSync() { try { var src = sources(), rows = src.reduce(function (a, x) { return a.concat(x.rows); }, []); if (!rows.length) return; if (st().meta().state !== 'READY') st().initialize(src); else st().upsert(rows); } catch (e) { try { st().log('ERROR', 'Mise à jour automatique : ' + e.message); st().saveNow(); } catch (e2) { } } }
-  function boot() { injectStyle(); setTimeout(autoSync, 1500); setTimeout(autoSync, 6000); }
+  function boot() { injectStyle(); setTimeout(autoSync, 1500); setTimeout(autoSync, 6000); setTimeout(function () { if (baseDue()) loadBase(true); }, 3500); }   // base de saison rechargée toute seule si absente (données effacées) ou ancienne
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', mount); document.addEventListener('DOMContentLoaded', boot); } else { mount(); boot(); }
 })(typeof window !== 'undefined' ? window : global);
 
@@ -4534,8 +4559,10 @@ try {
   }
 
   /* ---------- Poisson pour les marchés statistiques (corners / tirs cadrés / cartons) ---------- */
-  function poissonOver(mean, line) {
+  function poissonOver(mean, line, kind) {
     if (!(mean > 0)) return null;
+    // EA TIRS : si le module js/ea-shots.js est chargé, loi binomiale négative (les tirs / corners varient plus que Poisson) ; sinon Poisson comme avant.
+    if (kind && root.EAS && root.EAS.DISP && root.EAS.DISP[kind]) return root.EAS.over(mean, line, root.EAS.DISP[kind]);
     var k, p = Math.exp(-mean), cdf = 0, kmax = Math.floor(line);
     for (k = 0; k <= kmax; k++) { cdf += p; p *= mean / (k + 1); }
     return clamp(1 - cdf, 0, 1);
@@ -4554,7 +4581,7 @@ try {
     switch (ev.type) {
       case 'btts': return 'btts'; case 'resultDC': return 'double_chance'; case 'result1x2': return '1x2';
       case 'goalsLine': return 'over_under'; case 'teamGoals': return 'buts_equipe';
-      case 'statLine': return ev.stat === 'corners' ? 'stat_corners' : ev.stat === 'shots' ? 'stat_shots' : ev.stat === 'cards' ? 'stat_cards' : 'non_classe';
+      case 'statLine': return ev.stat === 'corners' ? 'stat_corners' : ev.stat === 'shots' ? 'stat_shots' : /^(sot|shotsAll)[AB]$/.test(ev.stat) ? 'stat_shots_team' : ev.stat === 'shotsAll' ? 'stat_shots_all' : ev.stat === 'cards' ? 'stat_cards' : 'non_classe';
       default: return 'non_classe';
     }
   }
@@ -4638,7 +4665,7 @@ try {
       if (!st || !isNum(st.a) || !isNum(st.b)) { unavailable.push({ family: 'STAT', market: s[1], reason: 'moyennes de ' + s[1] + ' non saisies pour les deux équipes : marché non calculable de façon fiable' }); return; }
       var total = st.a + st.b, base0 = Math.max(s[3], Math.floor(total) - 0.5), lines = [base0 - 1, base0, base0 + 1].filter(function (l) { return l >= s[3] - 1 && l > 0; });
       lines.forEach(function (L) {
-        var po = poissonOver(total, L); if (po == null) return;
+        var po = poissonOver(total, L, s[0] === 'corners' ? 'corners' : s[0] === 'shots' ? 'sot_total' : 'cards'); if (po == null) return;
         out.push(entry('stat:' + s[0] + ':over:' + L, 'STAT', 'Plus de ' + L + ' ' + s[2], po, { type: 'statLine', stat: s[0], op: 'over', line: L }, { reliability: 'stat', note: 'Poisson sur la somme des moyennes saisies, sans variance observée : fiabilité limitée' }));
         out.push(entry('stat:' + s[0] + ':under:' + L, 'STAT', 'Moins de ' + L + ' ' + s[2], 1 - po, { type: 'statLine', stat: s[0], op: 'under', line: L }, { reliability: 'stat', note: 'Poisson sur la somme des moyennes saisies, sans variance observée : fiabilité limitée' }));
       });
@@ -5270,6 +5297,192 @@ try {
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
+<script id="ea-fdata">
+/* ===== js/ea-fdata.js — EA BASE DE SAISON (football-data.co.uk) =====
+   Convertit les fichiers CSV de football-data.co.uk (un par championnat et par saison) en matchs pour EA DATABASE.
+   Colonnes lues : Div, Date, HomeTeam, AwayTeam, FTHG, FTAG, HS/AS (tirs), HST/AST (tirs cadrés), HC/AC (corners), HF/AF (fautes),
+   HY/AY (jaunes), HR/AR (rouges). Cartons = jaunes + rouges. Possession et xG n'existent PAS dans cette source : ils restent UNKNOWN (jamais inventés).
+   Un match sans score (pas encore joué) est ignoré. Module pur (aucun DOM) : utilisé par l'application ET par tools/build-season-base.js. */
+(function (root) {
+  'use strict';
+  var VERSION = 'EA-FDATA-1.0';
+  // 16 championnats qui fournissent tirs / tirs cadrés / corners / cartons. Les coupes d'Europe n'existent pas dans cette source.
+  var DIVS = {
+    E0: ['Angleterre', 'Premier League'], E1: ['Angleterre', 'Championship'], SC0: ['Écosse', 'Scottish Premiership'],
+    D1: ['Allemagne', 'Bundesliga'], D2: ['Allemagne', '2. Bundesliga'], I1: ['Italie', 'Serie A'], I2: ['Italie', 'Serie B'],
+    SP1: ['Espagne', 'La Liga'], SP2: ['Espagne', 'Segunda División'], F1: ['France', 'Ligue 1'], F2: ['France', 'Ligue 2'],
+    N1: ['Pays-Bas', 'Eredivisie'], B1: ['Belgique', 'Pro League'], P1: ['Portugal', 'Liga Portugal'], T1: ['Turquie', 'Süper Lig'], G1: ['Grèce', 'Super League']
+  };
+  // Noms abrégés de la source -> noms courants. Table volontairement courte et SÛRE : tout nom inconnu reste tel quel (à compléter).
+  var ALIASES = { 'Man City': 'Manchester City', 'Man United': 'Manchester United', "Nott'm Forest": 'Nottingham Forest', 'Ath Madrid': 'Atlético Madrid',
+    'Ath Bilbao': 'Athletic Bilbao', 'Sociedad': 'Real Sociedad', 'Betis': 'Real Betis', 'Vallecano': 'Rayo Vallecano', 'Espanol': 'Espanyol', 'Celta': 'Celta Vigo',
+    "M'gladbach": 'Borussia Mönchengladbach', 'Dortmund': 'Borussia Dortmund', 'Leverkusen': 'Bayer Leverkusen', 'Ein Frankfurt': 'Eintracht Francfort', 'Paris SG': 'Paris Saint-Germain' };
+
+  function seasonCode(d) { d = d || new Date(); var y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, a = m >= 7 ? y : y - 1; return String(a).slice(2) + String(a + 1).slice(2); }
+  function seasonLabel(code) { return '20' + code.slice(0, 2) + '/' + code.slice(2); }
+  function url(code, div) { return 'https://www.football-data.co.uk/mmz4281/' + code + '/' + div + '.csv'; }
+
+  // Lecteur CSV : virgules, guillemets, BOM, fins de ligne Windows.
+  function csv(text) {
+    var t = String(text || '').replace(/^\uFEFF/, ''), rows = [], row = [], cur = '', q = false, i, c;
+    for (i = 0; i < t.length; i++) {
+      c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else if (c !== '\r') cur += c;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(function (r) { return r.length > 1 || (r[0] || '').trim() !== ''; });
+  }
+  function isFdata(text) { var h = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] || ''; return /HomeTeam/.test(h) && /AwayTeam/.test(h) && /FTHG/.test(h); }
+  function isoDate(s) {
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(String(s || '').trim()); if (!m) return null;
+    var y = m[3].length === 2 ? 2000 + (+m[3]) : +m[3], mo = +m[2], d = +m[1];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  }
+  function n(v) { if (v == null) return null; v = String(v).trim(); if (v === '') return null; var x = Number(v); return isFinite(x) ? x : null; }
+  function team(s) { s = String(s || '').trim(); return ALIASES[s] || s; }
+  function sum(a, b) { return a == null || b == null ? a == null ? b : a : a + b; }
+
+  // opts : { div, season ('2627') }. Renvoie { rows, skipped, total, issues }.
+  function parse(text, opts) {
+    opts = opts || {};
+    var T = csv(text), out = { rows: [], skipped: 0, total: 0, issues: [] };
+    if (T.length < 2) { out.issues.push('fichier vide'); return out; }
+    var H = {}; T[0].forEach(function (h, i) { H[String(h).replace(/^\uFEFF/, '').trim()] = i; });
+    ['HomeTeam', 'AwayTeam', 'FTHG', 'FTAG', 'Date'].forEach(function (k) { if (H[k] == null) out.issues.push('colonne absente : ' + k); });
+    if (out.issues.length) return out;
+    var get = function (r, k) { return H[k] == null ? null : r[H[k]]; };
+    T.slice(1).forEach(function (r) {
+      out.total++;
+      var div = (get(r, 'Div') || opts.div || '').trim(), d = isoDate(get(r, 'Date')), hs = n(get(r, 'FTHG')), as = n(get(r, 'FTAG')), h = team(get(r, 'HomeTeam')), a = team(get(r, 'AwayTeam'));
+      if (!d || hs == null || as == null || !h || !a) { out.skipped++; return; }
+      var info = DIVS[div] || [null, div || null], rec = { sport: 'football', div: div || null, country: info[0], competition: info[1], season: opts.season ? seasonLabel(opts.season) : null,
+        date: d, home: h, away: a, hs: hs, as: as, source: 'FOOTBALL-DATA',
+        shots_h: n(get(r, 'HS')), shots_a: n(get(r, 'AS')), sot_h: n(get(r, 'HST')), sot_a: n(get(r, 'AST')), corners_h: n(get(r, 'HC')), corners_a: n(get(r, 'AC')),
+        fouls_h: n(get(r, 'HF')), fouls_a: n(get(r, 'AF')), cards_h: sum(n(get(r, 'HY')), n(get(r, 'HR'))), cards_a: sum(n(get(r, 'AY')), n(get(r, 'AR'))) };
+      Object.keys(rec).forEach(function (k) { if (rec[k] == null) delete rec[k]; });   // pas de null : une stat absente reste UNKNOWN
+      out.rows.push(rec);
+    });
+    return out;
+  }
+
+  var api = { VERSION: VERSION, DIVS: DIVS, ALIASES: ALIASES, seasonCode: seasonCode, seasonLabel: seasonLabel, url: url, csv: csv, isFdata: isFdata, isoDate: isoDate, parse: parse };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.EAFD = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script id="ea-shots">
+/* ===== js/ea-shots.js — EA TIRS : tirs cadrés, tirs totaux, corners =====
+   Pourquoi ce module : les marchés « corners / tirs cadrés / cartons » utilisaient une loi de Poisson (variance = moyenne). Or les tirs et
+   les corners varient PLUS que ça d'un match à l'autre : Poisson annonce des probabilités trop sûres (trop proches de 0 % ou 100 %).
+   Ici : loi binomiale négative (variance = moyenne × dispersion), avec dispersion PROVISOIRE (repères généraux, NON calibrés sur votre historique).
+   Ajoute aussi les 2 paris « tirs » : total d'UNE équipe et total des DEUX équipes (tirs totaux).
+   Rien n'est inventé : sans saisie, pas de pari. Tirs totaux < tirs cadrés = saisie incohérente → paris « tirs totaux » refusés.
+   Module pur (aucun DOM) : testable avec Node. */
+(function (root) {
+  'use strict';
+  var VERSION = 'EA-SHOTS-1.0';
+  // Dispersion = variance / moyenne. PROVISOIRE : à remplacer par la valeur mesurée sur vos matchs réglés (EA Database).
+  var DISP = { corners: 1.15, cards: 1.2, sot_total: 1.35, sot_team: 1.3, shots_total: 1.45, shots_team: 1.45 };
+  var MIN_LINE = { corners: 6.5, cards: 3.5, sot_total: 5.5, sot_team: 1.5, shots_total: 12.5, shots_team: 5.5 };
+
+  function isNum(x) { return typeof x === 'number' && isFinite(x); }
+  function fmt(x) { return String(x); }
+
+  // Loi du nombre (0..kmax) : binomiale négative de moyenne m et dispersion d (d ≤ 1 → Poisson). Renormalisée.
+  function pmf(m, d) {
+    var out = [], sd = Math.sqrt(m * Math.max(d, 1)), kmax = Math.ceil(m + 10 * sd + 10), k, s = 0, p0, r;
+    if (!(m > 0)) return [1];
+    if (d > 1.0001) {
+      r = m / (d - 1); var q = m / (r + m);          // q = 1 - p
+      p0 = Math.exp(r * Math.log(1 - q));
+      out.push(p0);
+      for (k = 0; k < kmax; k++) out.push(out[k] * (k + r) / (k + 1) * q);
+    } else {
+      out.push(Math.exp(-m));
+      for (k = 0; k < kmax; k++) out.push(out[k] * m / (k + 1));
+    }
+    out.forEach(function (x) { s += x; });
+    return out.map(function (x) { return x / s; });
+  }
+  // P(X > line) pour une ligne du type 9,5.
+  function over(mean, line, disp) {
+    if (!(mean > 0)) return null;
+    var P = pmf(mean, disp == null ? 1 : disp), cdf = 0, kmax = Math.floor(line), k;
+    for (k = 0; k <= kmax && k < P.length; k++) cdf += P[k];
+    return Math.min(1, Math.max(0, 1 - cdf));
+  }
+  // Échelle de lignes autour de la moyenne : large pour les grosses moyennes (tirs totaux), étroite pour les petites.
+  function lines(mean, minLine, disp) {
+    var sd = Math.sqrt(mean * Math.max(disp, 1)), span = Math.max(3, Math.round(sd)), base = Math.floor(mean) - 0.5, out = [], k, L;
+    for (k = -span; k <= span; k++) { L = base + k; if (L >= minLine && L > 0) out.push(L); }
+    if (!out.length) out.push(Math.max(minLine, base));
+    return out;
+  }
+  // Candidats « plus de / moins de » pour une moyenne. mk(op, line) construit l'objet d'évaluation.
+  function ladder(mean, kind, unitLabel, mkEval, prefix) {
+    var disp = DISP[kind], out = [];
+    lines(mean, MIN_LINE[kind], disp).forEach(function (L) {
+      var po = over(mean, L, disp); if (po == null) return;
+      out.push({ label: (prefix || '') + 'Plus de ' + fmt(L) + ' ' + unitLabel, p: po, eval: mkEval('over', L), kind: kind, mean: mean });
+      out.push({ label: (prefix || '') + 'Moins de ' + fmt(L) + ' ' + unitLabel, p: 1 - po, eval: mkEval('under', L), kind: kind, mean: mean });
+    });
+    return out;
+  }
+  // Remplace pickTotalLineMarket (Poisson) pour corners / tirs cadrés cumulés / cartons : mêmes libellés, loi corrigée.
+  // picker(cands) : choix selon le profil de risque (EAP.pick) ; sinon le plus probable.
+  function pickTotal(total, kind, unitLabel, picker) {
+    var c = ladder(total, kind, unitLabel, function (op, L) { return { type: 'goalsLine', op: op, line: L }; });
+    if (!c.length) return null;
+    return picker ? picker(c) : c.sort(function (x, y) { return y.p - x.p; })[0];
+  }
+
+  /* ---------- les 2 nouveaux paris ---------- */
+  // s = { nameA, nameB, sotA, sotB, shA, shB } (moyennes saisies, null si absentes)
+  function inputsCheck(s) {
+    var issues = [], okAll = isNum(s.shA) && isNum(s.shB);
+    if (isNum(s.shA) && isNum(s.sotA) && s.shA < s.sotA) { issues.push('tirs totaux de ' + (s.nameA || 'A') + ' inférieurs à ses tirs cadrés'); okAll = false; }
+    if (isNum(s.shB) && isNum(s.sotB) && s.shB < s.sotB) { issues.push('tirs totaux de ' + (s.nameB || 'B') + ' inférieurs à ses tirs cadrés'); okAll = false; }
+    return { issues: issues, totalsUsable: okAll };
+  }
+  // Candidats du pari « une équipe » : chaque équipe × (tirs cadrés, tirs totaux) quand la moyenne est saisie.
+  function teamCandidates(s) {
+    var out = [], chk = inputsCheck(s), nm = { A: s.nameA || 'A', B: s.nameB || 'B' };
+    [['A', s.sotA, s.shA], ['B', s.sotB, s.shB]].forEach(function (t) {
+      var team = t[0];
+      if (isNum(t[1]) && t[1] > 0) out = out.concat(ladder(t[1], 'sot_team', 'tirs cadrés', function (op, L) { return { type: 'statLine', stat: 'sot' + team, op: op, line: L }; }, nm[team] + ' : '));
+      var totOk = isNum(t[2]) && t[2] > 0 && !(isNum(t[1]) && t[2] < t[1]);
+      if (totOk) out = out.concat(ladder(t[2], 'shots_team', 'tirs', function (op, L) { return { type: 'statLine', stat: 'shotsAll' + team, op: op, line: L }; }, nm[team] + ' : '));
+    });
+    return out;
+  }
+  // Candidats du pari « deux équipes » : total des tirs (cadrés + non cadrés) des deux équipes.
+  function globalCandidates(s) {
+    var chk = inputsCheck(s);
+    if (!chk.totalsUsable) return [];
+    return ladder(s.shA + s.shB, 'shots_total', 'tirs (total des 2 équipes)', function (op, L) { return { type: 'statLine', stat: 'shotsAll', op: op, line: L }; });
+  }
+  function pickTeam(s, picker) { var c = teamCandidates(s); return c.length ? (picker ? picker(c) : c.sort(function (x, y) { return y.p - x.p; })[0]) : null; }
+  function pickGlobal(s, picker) { var c = globalCandidates(s); return c.length ? (picker ? picker(c) : c.sort(function (x, y) { return y.p - x.p; })[0]) : null; }
+  // Ce qui manque, en clair (jamais d'invention).
+  function missing(s) {
+    var m = [], chk = inputsCheck(s);
+    if (!teamCandidates(s).length) m.push('pari « tirs d\'une équipe » : saisissez au moins les tirs cadrés ou les tirs totaux d\'une équipe');
+    if (!isNum(s.shA) || !isNum(s.shB)) m.push('pari « tirs des 2 équipes » : saisissez les tirs totaux des DEUX équipes');
+    chk.issues.forEach(function (x) { m.push('incohérence : ' + x); });
+    return m;
+  }
+
+  var api = { VERSION: VERSION, DISP: DISP, MIN_LINE: MIN_LINE, pmf: pmf, over: over, lines: lines, ladder: ladder, pickTotal: pickTotal,
+    inputsCheck: inputsCheck, teamCandidates: teamCandidates, globalCandidates: globalCandidates, pickTeam: pickTeam, pickGlobal: pickGlobal, missing: missing };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.EAS = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
 <script id="ea-maturity">
 /* ===== js/ea-maturity.js — EA MATURITÉ (jauges BDEEA) =====
    Les anciennes jauges mesuraient surtout le VOLUME et le TAUX DE RÉUSSITE : or le taux de réussite monte tout seul quand on joue des paris
@@ -5410,7 +5623,7 @@ try {
       var m = /(plus|moins) de ([\d.]+)/i.exec(x.label); if (!m) return null; var po = /plus/i.test(m[1]) ? x.p : 1 - x.p, mean = meanFromLine(parseFloat(m[2]), po);
       return mean == null ? null : { mean: mean };
     };
-    var cb = parse(/corners/i), sh = parse(/tirs cadr/i), btt = ev.filter(function (q) { return /deux .quipes marquent|muette/i.test(q.label || ''); })[0], pYes = null;
+    var cb = parse(/corners/i), sh = parse(/^[^:]*tirs cadr/i), btt = ev.filter(function (q) { return /deux .quipes marquent|muette/i.test(q.label || ''); })[0], pYes = null;
     if (btt && isNum(btt.p)) pYes = /muette/i.test(btt.label) ? 1 - btt.p : btt.p;
     return {
       id: 'trk_' + e.timestamp, ts: e.timestamp, sport: 'football', nameA: e.nameA, nameB: e.nameB, league: e.league || '',
@@ -7644,7 +7857,7 @@ function parseEntries(raw){
    (c) auto-calibration du rho Dixon-Coles sur l'historique vérifié
    (d) pondération adaptative des sources de données (domicile/forme/H2H/adverse)
 ================================================================= */
-const MARKET_LABELS = {score_exact:'Score exact', btts:'BTTS', double_chance:'Double chance', '1x2':'1X2 / Vainqueur', over_under:'Over / Under', stat_corners:'Corners (ligne)', stat_shots:'Tirs cadrés (ligne)', stat_cards:'Cartons (ligne)', non_classe:'Non classé'};
+const MARKET_LABELS = {score_exact:'Score exact', btts:'BTTS', double_chance:'Double chance', '1x2':'1X2 / Vainqueur', over_under:'Over / Under', stat_corners:'Corners (ligne)', stat_shots:'Tirs cadrés (ligne)', stat_shots_team:'Tirs d\'une équipe (ligne)', stat_shots_all:'Tirs totaux 2 équipes (ligne)', stat_cards:'Cartons (ligne)', non_classe:'Non classé'};
 function marketTypeFromEval(evalSpec){
   if(!evalSpec) return 'non_classe';
   switch(evalSpec.type){
@@ -7654,7 +7867,7 @@ function marketTypeFromEval(evalSpec){
     case 'result1x2': case 'result2way': case 'marginBracket': return '1x2';
     case 'goalsLine': return 'over_under';
     case 'teamGoals': return 'buts_equipe';
-    case 'statLine': return evalSpec.stat==='corners' ? 'stat_corners' : evalSpec.stat==='shots' ? 'stat_shots' : evalSpec.stat==='cards' ? 'stat_cards' : 'non_classe';
+    case 'statLine': return evalSpec.stat==='corners' ? 'stat_corners' : evalSpec.stat==='shots' ? 'stat_shots' : /^(sot|shotsAll)[AB]$/.test(evalSpec.stat) ? 'stat_shots_team' : evalSpec.stat==='shotsAll' ? 'stat_shots_all' : evalSpec.stat==='cards' ? 'stat_cards' : 'non_classe';
     default: return 'non_classe';
   }
 }
@@ -8454,7 +8667,7 @@ const CATS = [
 ];
 const store = {aSerie:[], aDom:[], bSerie:[], bExt:[], ab:[], ba:[]};
 const standings = {rankA:null, ptsA:null, rankB:null, ptsB:null, totalTeams:null, matchday:null, eloA:null, eloB:null, oppStrengthA:null, oppStrengthB:null};
-const advStats = {xgA:null,xgaA:null,shotsA:null,cornersA:null,cardsA:null,possA:null,chancesA:null, xgB:null,xgaB:null,shotsB:null,cornersB:null,cardsB:null,possB:null,chancesB:null, coteHome:null,coteDraw:null,coteAway:null};
+const advStats = {xgA:null,xgaA:null,shotsA:null,shotsAllA:null,cornersA:null,cardsA:null,possA:null,chancesA:null, xgB:null,xgaB:null,shotsB:null,shotsAllB:null,cornersB:null,cardsB:null,possB:null,chancesB:null, coteHome:null,coteDraw:null,coteAway:null};
 const ADV_FIELDS = Object.keys(advStats);
 
 /* ORDRE DE SAISIE DES SÉRIES — en interne, chaque liste est CHRONOLOGIQUE (le plus ancien en premier, le dernier
@@ -9309,9 +9522,26 @@ function evaluateBetOutcome(evalSpec, finalA, finalB, finalStats){
   }
 }
 
+/* EA TIRS (js/ea-shots.js) : loi binomiale négative (les tirs et corners varient plus que Poisson ne le suppose) ; repli sur l'ancien calcul si le module manque. */
+function pickStatTotal(total,kind,minLine,unitLabel){
+  if(window.EAS){ const m=EAS.pickTotal(total,kind,unitLabel,window.EAP?(c=>EAP.pick(c,RISK_PROFILE)):null); if(m) return {label:m.label,p:m.p,eval:m.eval}; }
+  return pickTotalLineMarket(total,minLine,unitLabel);
+}
+function shotsInput(nameA,nameB){ return {nameA,nameB,sotA:advStats.shotsA,sotB:advStats.shotsB,shA:advStats.shotsAllA,shB:advStats.shotsAllB}; }
+/* Paris 6 et 7 : total de tirs d'UNE équipe, total de tirs des DEUX équipes (tirs totaux). Sans saisie : aucun pari (rien d'inventé). */
+function pickTeamShotsMarket(nameA,nameB){
+  if(!window.EAS) return null;
+  const m=EAS.pickTeam(shotsInput(nameA,nameB), window.EAP?(c=>EAP.pick(c,RISK_PROFILE)):null);
+  return m ? {label:m.label,p:m.p,cat:'tirs équipe',eval:m.eval} : null;
+}
+function pickGlobalShotsMarket(nameA,nameB){
+  if(!window.EAS) return null;
+  const m=EAS.pickGlobal(shotsInput(nameA,nameB), window.EAP?(c=>EAP.pick(c,RISK_PROFILE)):null);
+  return m ? {label:m.label,p:m.p,cat:'tirs',eval:m.eval} : null;
+}
 function pickCornersMarket(){
   if(advStats.cornersA==null||advStats.cornersB==null) return null;
-  const m = pickTotalLineMarket(advStats.cornersA+advStats.cornersB,6.5,'corners');
+  const m = pickStatTotal(advStats.cornersA+advStats.cornersB,'corners',6.5,'corners');
   // Désormais réellement vérifiable : il suffit de saisir le total réel de corners
   // au moment de valider le résultat (champ optionnel dans Histoire).
   return {...m, cat:'corners', eval:{type:'statLine', stat:'corners', op:m.eval.op, line:m.eval.line}};
@@ -9328,13 +9558,13 @@ function pickCornersMarket(){
 ================================================================= */
 function pickCardsMarket(){
   if(advStats.cardsA==null||advStats.cardsB==null) return null;
-  const m = pickTotalLineMarket(advStats.cardsA+advStats.cardsB,3.5,'cartons');
+  const m = pickStatTotal(advStats.cardsA+advStats.cardsB,'cards',3.5,'cartons');
   return {...m, cat:'cartons', eval:{type:'statLine', stat:'cards', op:m.eval.op, line:m.eval.line}};
 }
 
 function pickShotsMarket(){
   if(advStats.shotsA==null||advStats.shotsB==null) return null;
-  const m = pickTotalLineMarket(advStats.shotsA+advStats.shotsB,5.5,'tirs cadrés (cumulés)');
+  const m = pickStatTotal(advStats.shotsA+advStats.shotsB,'sot_total',5.5,'tirs cadrés (cumulés)');
   return {...m, cat:'tirs cadrés', eval:{type:'statLine', stat:'shots', op:m.eval.op, line:m.eval.line}};
 }
 /* ================================================================
@@ -10058,7 +10288,7 @@ function renderRiskProfileRows(){
     return `<button type="button" data-rp="${k}" class="sfx-tap" style="padding:7px 10px; border-radius:18px; font-size:11.5px; cursor:pointer; border:1px solid ${on?'var(--gold,#d4af37)':'var(--line)'}; background:${on?'rgba(212,175,55,.18)':'transparent'}; color:${on?'var(--gold,#d4af37)':'var(--text-dim)'};">${P.icon} ${P.label}</button>`; }).join('');
   ['riskProfileRow','riskProfileRowRead'].forEach(id=>{ const el=document.getElementById(id); if(el) el.innerHTML=html; });
   const P=EAP.PROFILES[RISK_PROFILE], hint=document.getElementById('riskProfileHint');
-  if(hint) hint.innerHTML=`<b>${P.icon} ${P.label}</b> : EA donne pour chaque marché la ligne dont la probabilité du modèle est d'environ ${Math.round(P.lo*100)} à ${Math.round(P.hi*100)} % (${P.fair}). C'est vous qui décidez de la prudence, pas l'application. <b>Audace ne veut pas dire plus juste</b> : plus la probabilité est basse, plus on perd souvent. S'applique aux 5 paris retenus à la prochaine analyse ; la « Lecture du match » se met à jour tout de suite.`;
+  if(hint) hint.innerHTML=`<b>${P.icon} ${P.label}</b> : EA donne pour chaque marché la ligne dont la probabilité du modèle est d'environ ${Math.round(P.lo*100)} à ${Math.round(P.hi*100)} % (${P.fair}). C'est vous qui décidez de la prudence, pas l'application. <b>Audace ne veut pas dire plus juste</b> : plus la probabilité est basse, plus on perd souvent. S'applique aux 7 paris retenus à la prochaine analyse ; la « Lecture du match » se met à jour tout de suite.`;
 }
 function setRiskProfile(k){
   if(!window.EAP) return;
@@ -10250,9 +10480,12 @@ function runAnalysisGe(){
 
   const chosen=[resultBet, goalsBet, bttsBet];
   const cornersBet=pickCornersMarket(), shotsBet=pickShotsMarket(), cardsBet=pickCardsMarket();
+  const teamShotsBet=pickTeamShotsMarket(nameA,nameB), globalShotsBet=pickGlobalShotsMarket(nameA,nameB);
   if(cornersBet) chosen.push(cornersBet);
   if(shotsBet) chosen.push(shotsBet);
-  if(cardsBet) chosen.push(cardsBet);
+  if(teamShotsBet) chosen.push(teamShotsBet);        // pari 6 : tirs d'une équipe
+  if(globalShotsBet) chosen.push(globalShotsBet);    // pari 7 : tirs des deux équipes
+  if(cardsBet) chosen.push(cardsBet);                // cartons : le premier sacrifié si plus de 7 candidats (comme avant avec 5)
   const mkUnder=(line)=>{ const raw=1-sumWhereMatrix(matrix,(a,b)=>a+b>line), bl=TR?TR.blend('under:'+line,raw):null; return {label:`Moins de ${line} buts`, p:bl?bl.p:raw, cat:'buts', eval:{type:'goalsLine',op:'under',line}, ...(bl?{pModel:raw, trend:trOf(bl)}:{})}; };
   const mkOver=(line)=>{ const raw=sumWhereMatrix(matrix,(a,b)=>a+b>line), bl=TR?TR.blend('over:'+line,raw):null; return {label:`Plus de ${line} buts`, p:bl?bl.p:raw, cat:'buts', eval:{type:'goalsLine',op:'over',line}, ...(bl?{pModel:raw, trend:trOf(bl)}:{})}; };
   const fillersRaw=[
@@ -10267,8 +10500,8 @@ function runAnalysisGe(){
   let fillersOk = fillersRaw.filter(f=> f.p>=0.25 && !(fillDir && f.eval.type==='goalsLine' && f.eval.op!==fillDir));
   if(!fillersOk.length) fillersOk = fillersRaw;
   const fillers = window.EAP ? EAP.rank(fillersOk, RISK_PROFILE) : fillersOk.sort((a,b)=>b.p-a.p);
-  for(const f of fillers){ if(chosen.length>=5) break; if(!chosen.some(c=>c.label===f.label || JSON.stringify(c.eval)===JSON.stringify(f.eval))) chosen.push(f); }
-  const finalBets=applyMarketRecalibration('football', chosen.slice(0,5), matchFlags.league).map(b=>({...b, valueMeta:{dataQualityPct, modelAgreementPct, uncertaintyHalf:computeUncertainty({pModel:b.p,dataQualityPct,modelAgreement:modelAgreementPct}).half + (ctxInfo?ctxInfo.uncPts:0), valueEngine:VALUE_ENGINE_VERSION}}));
+  for(const f of fillers){ if(chosen.length>=7) break; if(!chosen.some(c=>c.label===f.label || JSON.stringify(c.eval)===JSON.stringify(f.eval))) chosen.push(f); }
+  const finalBets=applyMarketRecalibration('football', chosen.slice(0,7), matchFlags.league).map(b=>({...b, valueMeta:{dataQualityPct, modelAgreementPct, uncertaintyHalf:computeUncertainty({pModel:b.p,dataQualityPct,modelAgreement:modelAgreementPct}).half + (ctxInfo?ctxInfo.uncPts:0), valueEngine:VALUE_ENGINE_VERSION}}));
 
   // EA GENESE MARKETS : catalogue complet calculé depuis UNE distribution de scores cohérente (js/ea-markets.js).
   // Le 1X2 final (modèle + tendances), le BTTS, les lignes de buts et les paris recalibrés par le suivi réel sont imposés à la
@@ -11233,11 +11466,16 @@ function renderHistory(){
       const hasCorners = r.bets.some(b=>b.eval && b.eval.type==='statLine' && b.eval.stat==='corners');
       const hasShots = r.bets.some(b=>b.eval && b.eval.type==='statLine' && b.eval.stat==='shots');
       const hasCards = r.bets.some(b=>b.eval && b.eval.type==='statLine' && b.eval.stat==='cards');
-      const statInputs = (hasCorners||hasShots||hasCards) ? `
+      const needStat = k=>r.bets.some(b=>b.eval && b.eval.type==='statLine' && b.eval.stat===k);
+      const hasShotsTeam = ['sotA','sotB','shotsAllA','shotsAllB'].some(needStat), hasShotsAll = needStat('shotsAll');
+      const teamIn = (k,lab,who)=> needStat(k) ? `<input type="number" placeholder="${lab} — ${who}" class="rc-score-input" style="width:150px;" id="rc-${k}-${r.id}">` : '';
+      const statInputs = (hasCorners||hasShots||hasCards||hasShotsTeam||hasShotsAll) ? `
         <div class="rc-result-form" style="border-top:none; margin-top:8px; padding-top:0;">
           ${hasCorners ? `<input type="number" placeholder="Corners réels" class="rc-score-input" style="width:110px;" id="rcCorners-${r.id}">` : ''}
           ${hasShots ? `<input type="number" placeholder="Tirs cadrés réels" class="rc-score-input" style="width:130px;" id="rcShots-${r.id}">` : ''}
           ${hasCards ? `<input type="number" placeholder="Cartons réels" class="rc-score-input" style="width:110px;" id="rcCards-${r.id}">` : ''}
+          ${teamIn('sotA','Tirs cadrés réels',r.nameA)}${teamIn('sotB','Tirs cadrés réels',r.nameB)}${teamIn('shotsAllA','Tirs totaux réels',r.nameA)}${teamIn('shotsAllB','Tirs totaux réels',r.nameB)}
+          ${hasShotsAll ? `<input type="number" placeholder="Tirs totaux réels (2 équipes)" class="rc-score-input" style="width:190px;" id="rc-shotsAll-${r.id}">` : ''}
         </div>
         <p style="font-family:'IBM Plex Mono',monospace; font-size:9px; color:var(--text-faint); margin:2px 0 0;">Optionnel : renseigner ces totaux rend les paris corners/tirs cadrés/cartons réellement vérifiables (sinon ils restent non évalués).</p>
       ` : '';
@@ -11274,6 +11512,9 @@ function renderHistory(){
       if(cornersEl && cornersEl.value!=='') finalStats.corners = parseInt(cornersEl.value,10);
       if(shotsEl && shotsEl.value!=='') finalStats.shots = parseInt(shotsEl.value,10);
       if(cardsEl && cardsEl.value!=='') finalStats.cards = parseInt(cardsEl.value,10);
+      ['sotA','sotB','shotsAllA','shotsAllB','shotsAll'].forEach(k=>{ const el=document.getElementById(`rc-${k}-${id}`); if(el && el.value!=='') finalStats[k]=parseInt(el.value,10); });
+      // total des deux équipes déduit des totaux par équipe, seulement si les DEUX sont saisis (rien d'inventé sinon)
+      if(finalStats.shotsAll==null && finalStats.shotsAllA!=null && finalStats.shotsAllB!=null) finalStats.shotsAll = finalStats.shotsAllA + finalStats.shotsAllB;
       markResult(sp, id, parseInt(aVal,10), parseInt(bVal,10), finalStats);
     });
   });
@@ -12040,11 +12281,14 @@ async function renderHistorySettingsCards(){
         <div class="lbl" style="font-size:10.5px; margin-bottom:8px;">💾 Sauvegarde de l'historique complet</div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button id="exportDataBtn" class="rc-validate-btn sfx-tap" style="background:linear-gradient(135deg, var(--gold), var(--gold-dim, var(--gold)));">Exporter (.json)</button>
+          <button id="shareDataBtn" class="rc-validate-btn sfx-tap" style="background:var(--panel2,#0d0f16); border:1px solid var(--gold); color:var(--text);">📤 Envoyer (Drive, WhatsApp…)</button>
           <label class="rc-validate-btn sfx-tap" style="background:var(--panel2,#0d0f16); border:1px solid var(--line); color:var(--text); cursor:pointer;">Importer
             <input type="file" id="importDataInput" accept="application/json" style="display:none;">
           </label>
         </div>
         <div id="importStatusMsg" style="font-family:'IBM Plex Mono',monospace; font-size:9px; color:var(--text-faint); margin-top:6px;"></div>
+        <div id="backupInfoMsg" style="font-size:11.5px; margin-top:8px;"></div>
+        <div style="font-size:11px; color:var(--text-dim); margin-top:6px; line-height:1.45;">⚠️ Pour libérer de la place sur le téléphone : dans Chrome, cochez seulement <b>« Images et fichiers en cache »</b>. Ne cochez <b>pas</b> « Cookies et données de sites » : c'est ce qui efface vos matchs. « Envoyer » met une copie en dehors du navigateur.</div>
       </div>
     </div>`;
 
@@ -12066,7 +12310,9 @@ async function renderHistorySettingsCards(){
     }
     renderHistorySettingsCards();
   });
-  document.getElementById('exportDataBtn').addEventListener('click', exportAllData);
+  document.getElementById('exportDataBtn').addEventListener('click', ()=>exportAllData());
+  document.getElementById('shareDataBtn').addEventListener('click', ()=>exportAllData({share:true}));
+  try{ if(window.EASAFE) EASAFE.refresh(); }catch(e){}
   document.getElementById('importDataInput').addEventListener('change', handleImportFile);
 }
 
@@ -12147,7 +12393,7 @@ async function renderHistoryUnified(){
    (cache vidé, changement d'appareil). Le fichier exporté couvre
    tout ce qui compte pour la calibration, pas seulement l'affichage.
 ================================================================= */
-async function exportAllData(){
+async function exportAllData(opts){
   const payload = {
     exportedAt: new Date().toISOString(),
     version: 1,
@@ -12162,17 +12408,27 @@ async function exportAllData(){
   // qui servent d'ancrage réel pour la ligue et étaient jusqu'ici oubliées de l'export.
   for(let i=0;i<localStorage.length;i++){
     const k = localStorage.key(i);
-    if(k && (k.startsWith('ea_rho_')||k.startsWith('ea_weights_')||k.startsWith('ea_srcperf_')||k.startsWith('ea_pro_')||k.startsWith('ea_stagetension_')||k.startsWith('ea_aggsens_')||k==='ea_bankroll'||k==='ea_storage_version'||k===LOCAL_LEAGUE_STATS_KEY||k===TEAM_RATING_KEY)){
+    if(k && (k.startsWith('ea_rho_')||k.startsWith('ea_weights_')||k.startsWith('ea_srcperf_')||k.startsWith('ea_pro_')||k.startsWith('ea_stagetension_')||k.startsWith('ea_aggsens_')||k==='ea_bankroll'||k==='ea_storage_version'||k===LOCAL_LEAGUE_STATS_KEY||k===TEAM_RATING_KEY||k===FICHES_KEY||k===MYBETS_KEY||k===RISK_KEY)){
       payload.settings[k] = localStorage.getItem(k);
     }
   }
   const blob = new Blob([JSON.stringify(payload)], {type:'application/json'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  const stamp = localDateKey(new Date());
-  a.href = url; a.download = `ea-sauvegarde-${stamp}.json`;
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const stamp = localDateKey(new Date()), fname = `ea-sauvegarde-${stamp}.json`;
+  let done = false;
+  // « Envoyer » : feuille de partage du téléphone (Drive, WhatsApp, Telegram, e-mail…) = copie HORS du navigateur, qui survit au nettoyage des données.
+  if(opts && opts.share === true && navigator.canShare && window.File){
+    try{ const file = new File([blob], fname, {type:'application/json'}); if(navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:'Sauvegarde EA'}); done = true; } }
+    catch(e){ if(e && e.name==='AbortError') return; }   // annulé par la personne : rien n'est marqué « sauvegardé »
+  }
+  if(!done){
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = fname;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+  try{ localStorage.setItem('ea_last_backup', JSON.stringify({t:Date.now(), n:(TRACK.football.length+TRACK.basketball.length), shared:done})); }catch(e){}
+  try{ if(window.EASAFE) EASAFE.refresh(); }catch(e){}
 }
 function handleImportFile(e){
   const file = e.target.files[0];
@@ -12274,6 +12530,63 @@ async function initApp(){
   refreshTeamDatalist('football','teamListGe');
   refreshLeagueDatalist('basketball','leagueListBk');
 }
+</script>
+<script id="ea-safe">
+/* ===== EA SAFE — protection contre la perte de données =====
+   Cause constatée : effacer « cookies et données de sites » (ou « vider le stockage » de Chrome) supprime TOUT ce que l'appli garde dans le navigateur.
+   1. Demande au navigateur un stockage « durable » (évite l'effacement automatique quand le téléphone manque de place ; ne protège PAS d'un effacement manuel).
+   2. Rappel de sauvegarde (tous les 3 jours, ou après 10 nouveaux matchs) avec envoi vers Drive / WhatsApp / e-mail = copie en dehors du navigateur.
+   3. Données vides (après un effacement) : propose de restaurer la sauvegarde ; la base de saison se recharge toute seule (EA DATABASE). */
+(function () {
+  'use strict';
+  var LK = 'ea_last_backup', SNZ = 'ea_backup_snooze', DAY = 864e5;
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+  function trackN() { try { return TRACK.football.length + TRACK.basketball.length; } catch (e) { return 0; } }
+  function dbN() { try { return EA.dbui.store().meta().matches; } catch (e) { return 0; } }
+  function last() { try { return JSON.parse(lsGet(LK) || 'null'); } catch (e) { return null; } }
+  function ago(t) { var d = Math.floor((Date.now() - t) / DAY); return d <= 0 ? 'aujourd\u2019hui' : d === 1 ? 'hier' : 'il y a ' + d + ' jours'; }
+  function persist() {
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(function (ok) { lsSet('ea_persist', ok ? '1' : '0'); refresh(); }).catch(function () { }); } catch (e) { }
+  }
+  function refresh() {
+    var el = document.getElementById('backupInfoMsg'); if (!el) return;
+    var l = last(), n = trackN(), old = !l || Date.now() - l.t > 3 * DAY, p = lsGet('ea_persist');
+    el.style.color = old && n > 0 ? 'var(--gold)' : 'var(--teal)';
+    el.textContent = (l ? 'Dernière sauvegarde : ' + ago(l.t) + (l.shared ? ' (envoyée hors du navigateur)' : ' (fichier téléchargé)') + '.' : 'Aucune sauvegarde faite sur cet appareil.') +
+      ' ' + n + ' match(s) analysé(s).' + (p === '1' ? ' Stockage protégé contre l\u2019effacement automatique.' : '');
+  }
+  function bar(html) {
+    var old = document.getElementById('eaSafeBar'); if (old) old.remove();
+    var b = document.createElement('div'); b.id = 'eaSafeBar';
+    b.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:var(--panel2,#0d0f16);border:1px solid var(--gold,#f2c14e);border-radius:12px;padding:12px 14px;font-size:12.5px;color:var(--text,#eee);box-shadow:0 10px 30px rgba(0,0,0,.5);line-height:1.4';
+    b.innerHTML = html; document.body.appendChild(b); return b;
+  }
+  function btn(label, on, primary) {
+    var x = document.createElement('button'); x.textContent = label; x.className = 'rc-validate-btn sfx-tap';
+    x.style.cssText = 'margin:8px 8px 0 0;' + (primary ? '' : 'background:var(--panel2,#0d0f16);border:1px solid var(--line,#333);color:var(--text,#eee)'); x.addEventListener('click', on); return x;
+  }
+  function snooze(days) { lsSet(SNZ, String(Date.now() + days * DAY)); var b = document.getElementById('eaSafeBar'); if (b) b.remove(); }
+  function remind() {
+    var app = document.getElementById('app'); if (!app || app.classList.contains('hidden')) return;
+    if (+lsGet(SNZ) > Date.now() || document.getElementById('eaSafeBar')) return;
+    var l = last(), n = trackN(), d = dbN();
+    if (n === 0 && d === 0 && !l) {   // rien du tout : probablement des données effacées (ou premier lancement)
+      var b0 = bar('<b>Aucune donnée trouvée sur cet appareil.</b><br>Si vous avez une sauvegarde (.json), restaurez-la. La base de saison se recharge toute seule (onglet EA DATABASE).');
+      var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json,.json'; inp.style.display = 'none';
+      inp.addEventListener('change', function (e) { try { handleImportFile(e); } catch (x) { } snooze(1); }); b0.appendChild(inp);
+      b0.appendChild(btn('📂 Restaurer ma sauvegarde', function () { inp.click(); }, true)); b0.appendChild(btn('Plus tard', function () { snooze(1); })); return;
+    }
+    if (n > 0 && (!l || Date.now() - l.t >= 3 * DAY || n - (l.n || 0) >= 10)) {
+      var b = bar('<b>💾 Pensez à sauvegarder.</b><br>' + (l ? 'Dernière sauvegarde : ' + ago(l.t) + '.' : 'Aucune sauvegarde.') + ' ' + n + ' match(s) sont uniquement dans ce navigateur : un nettoyage des données les efface.');
+      b.appendChild(btn('📤 Envoyer maintenant', function () { exportAllData({ share: true }).then(function () { var x = document.getElementById('eaSafeBar'); if (x && last() && Date.now() - last().t < 5000) x.remove(); }); }, true));
+      b.appendChild(btn('Plus tard', function () { snooze(1); }));
+    }
+  }
+  window.EASAFE = { refresh: refresh, remind: remind, persist: persist, snooze: snooze };
+  function start() { persist(); setTimeout(remind, 8000); setInterval(remind, 6 * 3600e3); refresh(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
 </script>
 </body>
 </html>

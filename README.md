@@ -27,7 +27,7 @@ PLAYWRIGHT_PATH=<chemin>/playwright node tests/ui-mobile.js   # navigateur, 360/
 ```
 
 ## Déploiement
-Incrémenter `CACHE_NAME` du service worker à chaque publication (actuellement `ea-cabinet-cache-v46`). Documentation : `MODEL_DOCUMENTATION.md`, `AUDIT_REPORT.md`, `CHANGELOG.md`, `TEST_REPORT.md`.
+Incrémenter `CACHE_NAME` du service worker à chaque publication (actuellement `ea-cabinet-cache-v48`). Documentation : `MODEL_DOCUMENTATION.md`, `AUDIT_REPORT.md`, `CHANGELOG.md`, `TEST_REPORT.md`.
 
 ## Basketball V2
 Basket Analyse affiche maintenant le panneau « Analyse V2 — distribution unique » (voir CHANGELOG, EA-BK2). Tests : `node tests/run-bk2.js` ; navigateur : `PLAYWRIGHT_PATH=<chemin>/playwright node tests/ui-bk2.js`.
@@ -67,3 +67,9 @@ Choisissez votre profil avant « Générer le verdict » (ou dans la Lecture du 
 
 ## Fiche de match (Recherche) et effets visuels
 Dans Recherche, tapez les deux équipes (dans n'importe quel ordre) : le match analysé s'affiche en fiche (deux scores, corners, les deux marquent validé par l'historique, vainqueur, tirs cadrés, V1 / X / V2). Le bouton ✨ en haut règle les effets visuels : léger (défaut), MAX ou off.
+
+## Tirs : 7 paris retenus
+Dans les champs avancés, saisissez les **tirs cadrés**, les **tirs totaux** et les **corners** moyens de chaque équipe. EA propose alors 7 paris (au lieu de 5) dont un total de tirs d'UNE équipe et un total de tirs des DEUX équipes. Sans saisie, aucun pari de tirs n'est inventé. Les probabilités viennent d'une loi qui tient compte de la variation réelle des tirs (dispersion provisoire, non calibrée). Après le match, saisissez les tirs réels pour vérifier les paris. Tests : `node tests/run-shots.js`, `python3 tests/browser-shots.py`.
+
+## Base de saison et sauvegarde
+Voir `GUIDE-BASE-ET-SAUVEGARDE.md` (pas à pas, en français simple). Résumé : 16 championnats depuis football-data.co.uk, mise à jour quotidienne par GitHub Actions (`data/season-base.json`), chargement automatique dans EA DATABASE, bouton « Envoyer » pour sauvegarder hors du navigateur. Tests : `node tests/run-fdata.js`, `node tests/run-builder.js`, `python3 tests/browser-safe.py`.
