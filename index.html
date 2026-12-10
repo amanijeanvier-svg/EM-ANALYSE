@@ -3240,6 +3240,7 @@ try {
       if (!j || !Array.isArray(j.rows) || !j.rows.length) { if (!auto) say('La base de saison est encore vide : elle se remplit quand la mise à jour GitHub a tourné (README, « Base de saison »). En attendant, importez les fichiers CSV de football-data.co.uk avec le bouton ci-dessous.', false); return; }
       var res = st().initialize([{ rows: keepUserData(j.rows) }]);
       try { localStorage.setItem('ea_base_loaded_at', String(Date.now())); } catch (e) { }
+      try{ refreshLeagueDatalist('football','leagueListGe'); refreshTeamDatalist('football','teamListGe'); }catch(e){}
       say('Base de saison chargée : ' + j.rows.length + ' matchs (' + (j.season || '?') + ', ' + Object.keys(j.leagues || {}).length + ' championnats) — ' + res.result.added + ' ajoutés, ' + res.result.updated + ' mis à jour. Fichier généré le ' + (j.generatedAt ? j.generatedAt.slice(0, 10) : '?') + '.', true);
     }).catch(function (e) { if (!auto) say('Base de saison indisponible (' + e.message + ') : êtes-vous hors ligne ? Réessayez avec du réseau.', false); });
   }
@@ -5377,6 +5378,103 @@ try {
   root.EAFD = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
+<script id="ea-league">
+/* ===== js/ea-league.js — EA CHAMPIONNATS : relie la BASE DE SAISON (EA DATABASE) aux champs de l'analyse =====
+   Avant : la liste des championnats ne venait que de vos analyses, la moyenne de buts d'un championnat tombait sur un tableau figé de 2024-25,
+   et rien ne remplissait les séries des équipes. Ici (fonctions pures, sans DOM) :
+   - leagueKey : « LALIGA », « La Liga », « laliga » = le même championnat (accents, casse, espaces et fautes courantes ignorés) ;
+   - competitions / leagueStats : liste des championnats et moyennes de la saison la plus récente trouvée dans la base ;
+   - findTeam / teamForm / teamAvgStats / leagueTable : retrouver une équipe (noms abrégés tolérés) et en tirer séries, moyennes et classement.
+   Rien n'est inventé : sans match en base, les fonctions renvoient null. */
+(function (root) {
+  'use strict';
+  var VERSION = 'EA-LEAGUE-1.0';
+  function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  // Variantes courantes d'écriture -> clé unique. Table courte et sûre ; un nom inconnu garde sa propre clé.
+  var LEAGUE_ALIAS = { premiereligue: 'premierleague', premiereleague: 'premierleague', epl: 'premierleague', englishpremierleague: 'premierleague',
+    primeradivision: 'laliga', laliga1: 'laliga', laligaea: 'laliga', laliga2: 'segundadivision', segunda: 'segundadivision', laligahypermotion: 'segundadivision', laligasmartbank: 'segundadivision',
+    bundesliga1: 'bundesliga', bundesliga2: '2bundesliga', eredivise: 'eredivisie', jupilerproleague: 'proleague', belgianproleague: 'proleague', jupilerleague: 'proleague', belgique: 'proleague',
+    primeiraliga: 'ligaportugal', liganos: 'ligaportugal', portugalliga: 'ligaportugal', sperlig: 'superlig', trendyolsuperlig: 'superlig', scottishpremiership: 'scottishpremiership', scotlandpremiership: 'scottishpremiership',
+    championnatd: 'championship', efl: 'championship', serie1: 'seriea', ligue1ubereats: 'ligue1', ligue1mcdonalds: 'ligue1', ligue2bkt: 'ligue2' };
+  function leagueKey(name) { var k = norm(name).replace(/[^a-z0-9]+/g, ''); return LEAGUE_ALIAS[k] || k; }
+  // Surnoms usuels -> nom tel qu'écrit dans la base (football-data). Table courte ; le reste passe par la recherche exacte puis unique.
+  var TEAM_ALIAS = { psg: 'paris saint-germain', om: 'marseille', ol: 'lyon', barca: 'barcelona', 'fc barcelone': 'barcelona', barcelone: 'barcelona', real: 'real madrid', atletico: 'atletico madrid', 'atletico de madrid': 'atletico madrid',
+    'man utd': 'manchester united', 'man u': 'manchester united', 'man united': 'manchester united', 'man city': 'manchester city', spurs: 'tottenham', juve: 'juventus', bayern: 'bayern munich', 'bayern munchen': 'bayern munich',
+    'inter milan': 'inter', internazionale: 'inter', 'ac milan': 'milan', wolves: 'wolves', newcastle: 'newcastle', 'nottingham forest': "nott'm forest", 'borussia dortmund': 'dortmund', 'bayer leverkusen': 'leverkusen' };
+  function ok(m) { return m && m.home && m.away && m.hs != null && m.as != null; }
+  function seasonOf(matches, key) { var best = null; matches.forEach(function (m) { if (leagueKey(m.competition) === key && m.season && (!best || m.season > best)) best = m.season; }); return best; }
+
+  // Championnats de la saison la plus récente : [{ key, name, n, season, country }], les plus fournis d'abord. Le nom affiché est celui de la base de saison s'il existe.
+  function competitions(matches) {
+    var g = {};
+    (matches || []).forEach(function (m) {
+      if (!ok(m) || !m.competition) return; var k = leagueKey(m.competition), e = g[k] || (g[k] = { key: k, names: {}, n: 0, season: null, country: null, rows: [] });
+      var w = m.source === 'FOOTBALL-DATA' ? 1000 : 1; e.names[m.competition] = (e.names[m.competition] || 0) + w; if (m.country && !e.country) e.country = m.country; e.rows.push(m);
+    });
+    return Object.keys(g).map(function (k) {
+      var e = g[k], nm = Object.keys(e.names).sort(function (a, b) { return e.names[b] - e.names[a]; })[0], s = seasonOf(e.rows, k);
+      return { key: k, name: nm, n: e.rows.filter(function (m) { return !s || m.season === s; }).length, season: s, country: e.country };
+    }).sort(function (a, b) { return b.n - a.n; });
+  }
+  // Moyennes de la saison la plus récente pour un championnat (nom libre) ; null si moins de minN matchs.
+  function leagueStats(matches, league, minN) {
+    var key = leagueKey(league); if (!key) return null; var s = seasonOf(matches || [], key); if (!s) return null;
+    var rows = matches.filter(function (m) { return ok(m) && leagueKey(m.competition) === key && m.season === s; });
+    if (rows.length < (minN || 30)) return null;
+    var hg = 0, ag = 0, hw = 0, aw = 0, d = 0; rows.forEach(function (m) { hg += m.hs; ag += m.as; if (m.hs > m.as) hw++; else if (m.hs < m.as) aw++; else d++; });
+    var n = rows.length; return { avgHomeGoals: hg / n, avgAwayGoals: ag / n, homeWinPct: hw / n, awayWinPct: aw / n, drawPct: d / n, n: n, season: s, source: 'base' };
+  }
+  function teamNames(matches) { var set = {}; (matches || []).forEach(function (m) { if (ok(m)) { set[m.home] = 1; set[m.away] = 1; } }); return Object.keys(set).sort(); }
+  // Retrouve une équipe de la base à partir de ce que vous tapez. Renvoie { name, how } ou { name:null, candidates }.
+  function findTeam(matches, query) {
+    var q = norm(query); if (q.length < 2) return { name: null, candidates: [] };
+    var names = teamNames(matches), by = {}; names.forEach(function (n) { by[norm(n)] = n; });
+    if (by[q]) return { name: by[q], how: 'exact' };
+    var al = TEAM_ALIAS[q]; if (al && by[al]) return { name: by[al], how: 'alias' };
+    if (al) { var hit = names.filter(function (n) { return norm(n).indexOf(al) === 0; }); if (hit.length === 1) return { name: hit[0], how: 'alias' }; }
+    if (q.length >= 4) {
+      var c = names.filter(function (n) { var x = norm(n); var rest = q.indexOf(x) === 0 ? q.slice(x.length).trim() : null;   // « Real Madrid CF » = « Real Madrid » ; « Inter Miami » ≠ « Inter »
+        return x.indexOf(q) === 0 || (' ' + x).indexOf(' ' + q) >= 0 || (x.length >= 4 && rest !== null && /^(fc|cf|afc|sc|ac|club)?$/.test(rest)); });
+      if (c.length === 1) return { name: c[0], how: 'unique' };
+      return { name: null, candidates: c.slice(0, 5) };
+    }
+    return { name: null, candidates: [] };
+  }
+  function playedBy(matches, team) {
+    return (matches || []).filter(function (m) { return ok(m) && (m.home === team || m.away === team); }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  }
+  // Séries [buts de l'équipe, buts de l'adversaire], du plus ancien au plus récent (ordre interne de l'application). venue : 'home' | 'away' | null.
+  function teamForm(matches, team, n, venue) {
+    var rows = playedBy(matches, team).filter(function (m) { return venue === 'home' ? m.home === team : venue === 'away' ? m.away === team : true; });
+    return rows.slice(-(n || 5)).map(function (m) { return m.home === team ? [m.hs, m.as] : [m.as, m.hs]; });
+  }
+  // Moyennes de l'équipe sur ses n derniers matchs (stat par stat : seuls les matchs où la stat existe comptent). Possession / xG : absents -> null.
+  function teamAvgStats(matches, team, n) {
+    var rows = playedBy(matches, team).slice(-(n || 10)), out = { n: rows.length }, def = { sot: 'sot', shots: 'shots', corners: 'corners', cards: 'cards', fouls: 'fouls' };
+    Object.keys(def).forEach(function (k) {
+      var s = 0, c = 0; rows.forEach(function (m) { var st = m.stats || {}, v = st[def[k] + (m.home === team ? '_h' : '_a')]; if (v != null && isFinite(v)) { s += v; c++; } });
+      out[k] = c >= 3 ? s / c : null; out[k + 'N'] = c;
+    });
+    return out;
+  }
+  // Classement de la saison la plus récente du championnat d'une équipe : { rank, points, totalTeams, played, competition, season } ou null.
+  function leagueTable(matches, team) {
+    var last = playedBy(matches, team).slice(-1)[0]; if (!last || !last.competition) return null;
+    var key = leagueKey(last.competition), rows = matches.filter(function (m) { return ok(m) && leagueKey(m.competition) === key && m.season === last.season; });
+    if (rows.length < 10) return null;
+    var T = {}; rows.forEach(function (m) {
+      var h = T[m.home] || (T[m.home] = { t: m.home, p: 0, gd: 0, gf: 0, n: 0 }), a = T[m.away] || (T[m.away] = { t: m.away, p: 0, gd: 0, gf: 0, n: 0 });
+      h.n++; a.n++; h.gf += m.hs; a.gf += m.as; h.gd += m.hs - m.as; a.gd += m.as - m.hs;
+      if (m.hs > m.as) h.p += 3; else if (m.hs < m.as) a.p += 3; else { h.p++; a.p++; }
+    });
+    var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (x, y) { return y.p - x.p || y.gd - x.gd || y.gf - x.gf; }), i = L.findIndex(function (x) { return x.t === team; });
+    return i < 0 ? null : { rank: i + 1, points: L[i].p, totalTeams: L.length, played: L[i].n, competition: last.competition, season: last.season };
+  }
+  var api = { VERSION: VERSION, norm: norm, leagueKey: leagueKey, competitions: competitions, leagueStats: leagueStats, teamNames: teamNames, findTeam: findTeam, teamForm: teamForm, teamAvgStats: teamAvgStats, leagueTable: leagueTable };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.EAL = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
 <script id="ea-shots">
 /* ===== js/ea-shots.js — EA TIRS : tirs cadrés, tirs totaux, corners =====
    Pourquoi ce module : les marchés « corners / tirs cadrés / cartons » utilisaient une loi de Poisson (variance = moyenne). Or les tirs et
@@ -6415,6 +6513,9 @@ function updateTeamRatings(sport, nameA, nameB, finalScore, leagueA, leagueB){
 // Fusion des deux sources — c'est CETTE fonction que computeGeneseLambdas/computeBasketPoints
 // utilisent, jamais les deux sources séparément.
 function getCachedLeagueStats(sport, league){
+  // Football : si la base de saison contient assez de matchs (30+) de CE championnat, ses moyennes de la saison en cours remplacent le calcul serveur/local
+  // (la base contient déjà vos matchs vérifiés : pas de double comptage) et le repère figé 2024-25.
+  if(sport==='football'){ const b=dbLeagueStats(league); if(b) return b; }
   const serverEntry = leagueStatsCache[leagueStatsKey(sport, league)];
   const server = serverEntry ? serverEntry.stats : null; // {avgHomeGoals, avgAwayGoals, homeWinPct, awayWinPct, drawPct, n} ou null
   const local = getLocalLeagueStats(sport, league); // sommes brutes ou null
@@ -8019,12 +8120,21 @@ function refreshTeamDatalist(sport, datalistId){
       if(rec.displayName) names.add(rec.displayName);
     }
   });
+  if(sport==='football' && window.EAL){ try{ EAL.teamNames(eaDbMatches()).forEach(n=>names.add(n)); }catch(e){} }   // équipes de la base de saison
   el.innerHTML = [...names].sort((a,b)=>a.localeCompare(b)).map(n=>`<option value="${n}"></option>`).join('');
 }
+/* BASE DE SAISON (EA DATABASE) -> analyse : matchs de la base, listes de championnats / équipes, moyennes de la saison en cours, remplissage des séries. */
+function eaDbMatches(){ try{ const s=EA.dbui.store().load(); return Object.keys(s.matches).map(k=>s.matches[k]); }catch(e){ return []; } }
+let __dbLeagueMemo = {k:'', v:null};
+function dbLeagueStats(league){
+  if(!window.EAL || !(league||'').trim()) return null;
+  try{ const ms=eaDbMatches(), k=EAL.leagueKey(league)+'|'+ms.length; if(__dbLeagueMemo.k===k) return __dbLeagueMemo.v; const v=EAL.leagueStats(ms, league, 30); __dbLeagueMemo={k,v}; return v; }catch(e){ return null; }
+}
+function dbCompetitionNames(){ try{ return window.EAL ? EAL.competitions(eaDbMatches()).filter(c=>c.n>=5).map(c=>c.name) : []; }catch(e){ return []; } }
 async function refreshLeagueDatalist(sport, datalistId){
   const el = document.getElementById(datalistId);
   if(!el) return;
-  const local = listKnownLeagues(sport);
+  const local = [...new Set([...listKnownLeagues(sport), ...(sport==='football' ? dbCompetitionNames() : [])])].sort((a,b)=>a.localeCompare(b));
   el.innerHTML = local.map(l=>`<option value="${l}"></option>`).join('');
   // Complète avec les ligues connues côté serveur (partagées entre tous les utilisateurs)
   if(!SERVER_URL) return;
@@ -8792,6 +8902,34 @@ function lookupFailureMessage(data){
   if(data.reason==='auth') return 'Service de recherche indisponible pour le moment — saisie manuelle.';
   return 'Équipe introuvable en ligne — saisie manuelle.';
 }
+/* Remplit depuis la BASE DE SAISON (aucun appel en ligne) : séries (5 derniers matchs, 5 à domicile / à l'extérieur), moyennes tirs cadrés / tirs / corners / cartons
+   (10 derniers matchs), classement, championnat. Ne remplace JAMAIS une case déjà remplie. Possession et xG : absents de la source, jamais inventés. */
+function autoFillFromDb(which){
+  if(!window.EAL) return null;
+  const ms=eaDbMatches(); if(!ms.length) return null;
+  const q=document.getElementById(which==='A'?'nameA':'nameB').value.trim(); if(!q || q==='A' || q==='B') return null;
+  const r=EAL.findTeam(ms,q); if(!r.name) return {ok:false, candidates:r.candidates||[]};
+  const team=r.name, did=[], serKey=which==='A'?'aSerie':'bSerie', venKey=which==='A'?'aDom':'bExt';
+  if(store[serKey].length===0){ const f=EAL.teamForm(ms,team,5); if(f.length){ store[serKey].push(...f); renderChips(serKey); did.push(`${f.length} derniers matchs`); } }
+  if(store[venKey].length===0){ const f=EAL.teamForm(ms,team,5,which==='A'?'home':'away'); if(f.length){ store[venKey].push(...f); renderChips(venKey); did.push(`${f.length} ${which==='A'?'à domicile':'à l\'extérieur'}`); } }
+  const av=EAL.teamAvgStats(ms,team,10); let nAdv=0;
+  [['shots'+which,av.sot],['shotsAll'+which,av.shots],['corners'+which,av.corners],['cards'+which,av.cards]].forEach(([id,v])=>{
+    const el=document.getElementById(id); if(el && v!=null && el.value===''){ el.value=String(Math.round(v*10)/10); el.dispatchEvent(new Event('input',{bubbles:true})); nAdv++; }
+  });
+  if(nAdv) did.push(`${nAdv} moyennes (tirs, corners, cartons)`);
+  const tb=EAL.leagueTable(ms,team);
+  if(tb){
+    const setS=(id,v)=>{ const el=document.getElementById(id); if(el && el.value==='' && v!=null){ el.value=v; standings[id]=v; return true; } return false; };
+    const a=setS(which==='A'?'rankA':'rankB',tb.rank), b=setS(which==='A'?'ptsA':'ptsB',tb.points); setS('totalTeams',tb.totalTeams);
+    if(a||b){ updateRankPreview(which); did.push(`classement ${tb.rank}e · ${tb.points} pts`); }
+    const lg=document.getElementById('leagueGe');
+    if(lg && lg.value.trim()===''){ const c=EAL.competitions(ms).find(x=>x.key===EAL.leagueKey(tb.competition)); lg.value=(c&&c.name)||tb.competition; lg.dispatchEvent(new Event('input',{bubbles:true})); did.push(`championnat : ${lg.value}`); }
+  }
+  return {ok:true, team, did, how:r.how};
+}
+['A','B'].forEach(T=>{ const el=document.getElementById('name'+T); if(!el) return; el.addEventListener('change', ()=>{
+  const st=document.getElementById('autoFillStatus'+T); if(store[T==='A'?'aSerie':'bSerie'].length) return;   // séries déjà là : on n'y touche pas
+  const r=autoFillFromDb(T); if(r && r.ok && r.did.length && st){ st.style.color='var(--teal)'; st.textContent=`✓ ${r.team} (base de saison) — ${r.did.join(' · ')}`; } }); });
 async function autoFillFootballTeam(which){
   const nameInput = document.getElementById(which==='A'?'nameA':'nameB');
   const teamName = nameInput.value.trim();
@@ -8799,6 +8937,13 @@ async function autoFillFootballTeam(which){
   if(!teamName || teamName==='A' || teamName==='B' || teamName.length<2){
     statusEl.textContent = "Renseignez d'abord le nom de l'équipe.";
     try{AudioFX.error();}catch(e){}
+    return;
+  }
+  const dbr = autoFillFromDb(which);   // 1) la base de saison (hors ligne), 2) à défaut le service en ligne ci-dessous
+  if(dbr && dbr.ok){
+    statusEl.style.color = 'var(--teal)';
+    statusEl.textContent = dbr.did.length ? `✓ ${dbr.team} (base de saison) — ${dbr.did.join(' · ')}` : `${dbr.team} trouvée dans la base de saison : les cases sont déjà remplies, rien n'a été remplacé.`;
+    try{AudioFX.confirm();}catch(e){}
     return;
   }
   const btn = document.getElementById('autoFillBtn'+which);
@@ -8873,7 +9018,8 @@ function updateLeagueGoalAvgInfo(){
   const stats = getCachedLeagueStats('football', league);
   if(stats){
     const total = (stats.avgHomeGoals+stats.avgAwayGoals).toFixed(2);
-    el.textContent = `⚽ ${total} buts/match observés — ${stats.n} match${stats.n>1?'s':''} vérifié${stats.n>1?'s':''} (domicile ${stats.avgHomeGoals.toFixed(2)} / extérieur ${stats.avgAwayGoals.toFixed(2)})`;
+    if(stats.source==='base') el.textContent = `⚽ ${total} buts/match — saison ${stats.season}, ${stats.n} matchs de la base (domicile ${stats.avgHomeGoals.toFixed(2)} / extérieur ${stats.avgAwayGoals.toFixed(2)})`;
+    else el.textContent = `⚽ ${total} buts/match observés — ${stats.n} match${stats.n>1?'s':''} vérifié${stats.n>1?'s':''} (domicile ${stats.avgHomeGoals.toFixed(2)} / extérieur ${stats.avgAwayGoals.toFixed(2)})`;
     return;
   }
   const ext = getExternalLeagueGoalPrior(league);
