@@ -12,14 +12,25 @@
   // Variantes courantes d'écriture -> clé unique. Table courte et sûre ; un nom inconnu garde sa propre clé.
   var LEAGUE_ALIAS = { premiereligue: 'premierleague', premiereleague: 'premierleague', epl: 'premierleague', englishpremierleague: 'premierleague',
     primeradivision: 'laliga', laliga1: 'laliga', laligaea: 'laliga', laliga2: 'segundadivision', segunda: 'segundadivision', laligahypermotion: 'segundadivision', laligasmartbank: 'segundadivision',
-    bundesliga1: 'bundesliga', bundesliga2: '2bundesliga', eredivise: 'eredivisie', jupilerproleague: 'proleague', belgianproleague: 'proleague', jupilerleague: 'proleague', belgique: 'proleague',
+    bundesliga1: 'bundesliga', bundesligaallemande: 'bundesliga', germanbundesliga: 'bundesliga', bundesligaautrichienne: 'austrianbundesliga', bundesligaautrichien: 'austrianbundesliga', bundesligaautriche: 'austrianbundesliga',
+    bundesligadautriche: 'austrianbundesliga', bundesligaaustria: 'austrianbundesliga', austrianbundesliga: 'austrianbundesliga', austriabundesliga: 'austrianbundesliga', bundesliga2: '2bundesliga', eredivise: 'eredivisie', jupilerproleague: 'proleague', belgianproleague: 'proleague', jupilerleague: 'proleague', belgique: 'proleague',
     primeiraliga: 'ligaportugal', liganos: 'ligaportugal', portugalliga: 'ligaportugal', sperlig: 'superlig', trendyolsuperlig: 'superlig', scottishpremiership: 'scottishpremiership', scotlandpremiership: 'scottishpremiership',
-    championnatd: 'championship', efl: 'championship', serie1: 'seriea', ligue1ubereats: 'ligue1', ligue1mcdonalds: 'ligue1', ligue2bkt: 'ligue2' };
+    liguedeschampions: 'championsleague', uefachampionsleague: 'championsleague', ldc: 'championsleague', ligueeuropa: 'europaleague', uefaeuropaleague: 'europaleague', uel: 'europaleague',
+    ligueconference: 'conferenceleague', liguedelaconference: 'conferenceleague', uefaconferenceleague: 'conferenceleague', uecl: 'conferenceleague', championnatd: 'championship', efl: 'championship', serie1: 'seriea', ligue1ubereats: 'ligue1', ligue1mcdonalds: 'ligue1', ligue2bkt: 'ligue2' };
   function leagueKey(name) { var k = norm(name).replace(/[^a-z0-9]+/g, ''); return LEAGUE_ALIAS[k] || k; }
   // Surnoms usuels -> nom tel qu'écrit dans la base (football-data). Table courte ; le reste passe par la recherche exacte puis unique.
   var TEAM_ALIAS = { psg: 'paris saint-germain', om: 'marseille', ol: 'lyon', barca: 'barcelona', 'fc barcelone': 'barcelona', barcelone: 'barcelona', real: 'real madrid', atletico: 'atletico madrid', 'atletico de madrid': 'atletico madrid',
     'man utd': 'manchester united', 'man u': 'manchester united', 'man united': 'manchester united', 'man city': 'manchester city', spurs: 'tottenham', juve: 'juventus', bayern: 'bayern munich', 'bayern munchen': 'bayern munich',
     'inter milan': 'inter', internazionale: 'inter', 'ac milan': 'milan', wolves: 'wolves', newcastle: 'newcastle', 'nottingham forest': "nott'm forest", 'borussia dortmund': 'dortmund', 'bayer leverkusen': 'leverkusen' };
+  var EURO_KEYS = { ldc: 'championsleague', uel: 'europaleague', uecl: 'conferenceleague' };   // code de l'application -> clé de compétition
+  function isEuropeKey(k) { return k === 'championsleague' || k === 'europaleague' || k === 'conferenceleague'; }
+  // Une même équipe peut s'écrire de plusieurs façons selon la source (UEFA, football-data, vos saisies) : on compare sur cette clé.
+  var TEAM_EQUIV = { 'atletico de madrid': 'atletico madrid', 'ath madrid': 'atletico madrid', 'bayern munchen': 'bayern munich', leipzig: 'rb leipzig', 'sp lisbon': 'sporting cp', 'sporting lisbon': 'sporting cp',
+    paris: 'paris saint-germain', 'paris sg': 'paris saint-germain', psg: 'paris saint-germain', 'paris saint germain': 'paris saint-germain', 'man city': 'manchester city', 'man united': 'manchester united', 'man utd': 'manchester united',
+    'newcastle united': 'newcastle', 'tottenham hotspur': 'tottenham', spurs: 'tottenham', 'wolverhampton wanderers': 'wolves', 'ac milan': 'milan', internazionale: 'inter', 'inter milan': 'inter', 'borussia dortmund': 'dortmund',
+    'bayer leverkusen': 'leverkusen', 'real sociedad': 'sociedad', 'real betis': 'betis', 'celta vigo': 'celta', 'rayo vallecano': 'vallecano', 'athletic bilbao': 'ath bilbao', 'eintracht francfort': 'ein frankfurt', 'eintracht frankfurt': 'ein frankfurt',
+    'borussia monchengladbach': "m'gladbach", 'nottingham forest': "nott'm forest", 'fc porto': 'porto', 'slavia prague': 'slavia praha', 'bodo/glimt': 'bodo glimt', 'bodo glimt': 'bodo glimt' };
+  function teamKey(name) { var k = norm(name); return TEAM_EQUIV[k] || k; }
   function ok(m) { return m && m.home && m.away && m.hs != null && m.as != null; }
   function seasonOf(matches, key) { var best = null; matches.forEach(function (m) { if (leagueKey(m.competition) === key && m.season && (!best || m.season > best)) best = m.season; }); return best; }
 
@@ -45,10 +56,12 @@
   }
   function teamNames(matches) { var set = {}; (matches || []).forEach(function (m) { if (ok(m)) { set[m.home] = 1; set[m.away] = 1; } }); return Object.keys(set).sort(); }
   // Retrouve une équipe de la base à partir de ce que vous tapez. Renvoie { name, how } ou { name:null, candidates }.
-  function findTeam(matches, query) {
+  function findTeam(matches, query, compKey) {
     var q = norm(query); if (q.length < 2) return { name: null, candidates: [] };
-    var names = teamNames(matches), by = {}; names.forEach(function (n) { by[norm(n)] = n; });
+    var names = teamNames(inComp(matches, compKey)), by = {}; names.forEach(function (n) { by[norm(n)] = n; });
     if (by[q]) return { name: by[q], how: 'exact' };
+    var byKey = {}; names.forEach(function (n) { byKey[teamKey(n)] = n; });
+    if (byKey[teamKey(query)]) return { name: byKey[teamKey(query)], how: 'alias' };   // « PSG » = « Paris SG » = « Paris Saint-Germain » selon la source
     var al = TEAM_ALIAS[q]; if (al && by[al]) return { name: by[al], how: 'alias' };
     if (al) { var hit = names.filter(function (n) { return norm(n).indexOf(al) === 0; }); if (hit.length === 1) return { name: hit[0], how: 'alias' }; }
     if (q.length >= 4) {
@@ -59,26 +72,36 @@
     }
     return { name: null, candidates: [] };
   }
-  function playedBy(matches, team) {
-    return (matches || []).filter(function (m) { return ok(m) && (m.home === team || m.away === team); }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  // Matchs joués par l'équipe (comparaison tolérante sur le nom). Avec compKey : uniquement cette compétition, saison la plus récente.
+  function inComp(matches, compKey) {
+    if (!compKey) return matches || [];
+    var s = seasonOf(matches || [], compKey); return (matches || []).filter(function (m) { return leagueKey(m.competition) === compKey && (!s || m.season === s); });
+  }
+  function isTeam(m, team, side) { var t = teamKey(team); return side === 'home' ? teamKey(m.home) === t : side === 'away' ? teamKey(m.away) === t : (teamKey(m.home) === t || teamKey(m.away) === t); }
+  function playedBy(matches, team, compKey) {
+    return inComp(matches, compKey).filter(function (m) { return ok(m) && isTeam(m, team); }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
   }
   // Séries [buts de l'équipe, buts de l'adversaire], du plus ancien au plus récent (ordre interne de l'application). venue : 'home' | 'away' | null.
-  function teamForm(matches, team, n, venue) {
-    var rows = playedBy(matches, team).filter(function (m) { return venue === 'home' ? m.home === team : venue === 'away' ? m.away === team : true; });
-    return rows.slice(-(n || 5)).map(function (m) { return m.home === team ? [m.hs, m.as] : [m.as, m.hs]; });
+  function teamForm(matches, team, n, venue, compKey) {
+    var rows = playedBy(matches, team, compKey).filter(function (m) { return venue === 'home' ? isTeam(m, team, 'home') : venue === 'away' ? isTeam(m, team, 'away') : true; });
+    return rows.slice(-(n || 5)).map(function (m) { return isTeam(m, team, 'home') ? [m.hs, m.as] : [m.as, m.hs]; });
+  }
+  // Matchs de l'équipe dans UNE compétition (ex. Ligue des Champions), du plus ancien au plus récent : [{ f, a, venue:'D'|'E', date }]. Jamais ceux d'une autre compétition.
+  function compMatches(matches, team, compKey) {
+    return playedBy(matches, team, compKey).map(function (m) { var h = isTeam(m, team, 'home'); return { f: h ? m.hs : m.as, a: h ? m.as : m.hs, venue: h ? 'D' : 'E', date: m.date }; });
   }
   // Moyennes de l'équipe sur ses n derniers matchs (stat par stat : seuls les matchs où la stat existe comptent). Possession / xG : absents -> null.
-  function teamAvgStats(matches, team, n) {
-    var rows = playedBy(matches, team).slice(-(n || 10)), out = { n: rows.length }, def = { sot: 'sot', shots: 'shots', corners: 'corners', cards: 'cards', fouls: 'fouls' };
+  function teamAvgStats(matches, team, n, compKey) {
+    var rows = playedBy(matches, team, compKey).slice(-(n || 10)), out = { n: rows.length }, def = { sot: 'sot', shots: 'shots', corners: 'corners', cards: 'cards', fouls: 'fouls' };
     Object.keys(def).forEach(function (k) {
-      var s = 0, c = 0; rows.forEach(function (m) { var st = m.stats || {}, v = st[def[k] + (m.home === team ? '_h' : '_a')]; if (v != null && isFinite(v)) { s += v; c++; } });
+      var s = 0, c = 0; rows.forEach(function (m) { var st = m.stats || {}, v = st[def[k] + (isTeam(m, team, 'home') ? '_h' : '_a')]; if (v != null && isFinite(v)) { s += v; c++; } });
       out[k] = c >= 3 ? s / c : null; out[k + 'N'] = c;
     });
     return out;
   }
   // Classement de la saison la plus récente du championnat d'une équipe : { rank, points, totalTeams, played, competition, season } ou null.
-  function leagueTable(matches, team) {
-    var last = playedBy(matches, team).slice(-1)[0]; if (!last || !last.competition) return null;
+  function leagueTable(matches, team, compKey) {
+    var last = playedBy(matches, team, compKey).slice(-1)[0]; if (!last || !last.competition) return null;
     var key = leagueKey(last.competition), rows = matches.filter(function (m) { return ok(m) && leagueKey(m.competition) === key && m.season === last.season; });
     if (rows.length < 10) return null;
     var T = {}; rows.forEach(function (m) {
@@ -86,10 +109,10 @@
       h.n++; a.n++; h.gf += m.hs; a.gf += m.as; h.gd += m.hs - m.as; a.gd += m.as - m.hs;
       if (m.hs > m.as) h.p += 3; else if (m.hs < m.as) a.p += 3; else { h.p++; a.p++; }
     });
-    var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (x, y) { return y.p - x.p || y.gd - x.gd || y.gf - x.gf; }), i = L.findIndex(function (x) { return x.t === team; });
+    var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (x, y) { return y.p - x.p || y.gd - x.gd || y.gf - x.gf; }), i = L.findIndex(function (x) { return teamKey(x.t) === teamKey(team); });
     return i < 0 ? null : { rank: i + 1, points: L[i].p, totalTeams: L.length, played: L[i].n, competition: last.competition, season: last.season };
   }
-  var api = { VERSION: VERSION, norm: norm, leagueKey: leagueKey, competitions: competitions, leagueStats: leagueStats, teamNames: teamNames, findTeam: findTeam, teamForm: teamForm, teamAvgStats: teamAvgStats, leagueTable: leagueTable };
+  var api = { VERSION: VERSION, EURO_KEYS: EURO_KEYS, isEuropeKey: isEuropeKey, teamKey: teamKey, compMatches: compMatches, norm: norm, leagueKey: leagueKey, competitions: competitions, leagueStats: leagueStats, teamNames: teamNames, findTeam: findTeam, teamForm: teamForm, teamAvgStats: teamAvgStats, leagueTable: leagueTable };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EAL = api;
 })(typeof window !== 'undefined' ? window : globalThis);

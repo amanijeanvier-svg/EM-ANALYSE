@@ -3186,6 +3186,7 @@ try {
     var h = '<div class="pro-card"><h3>📊 EA DATABASE ' + (m.state === 'READY' ? '🟢 READY' : '⚪ VIDE') + '</h3>' + kv('Version', esc(m.name)) + kv('Dernière mise à jour', esc(m.lastUpdate ? m.lastUpdate.slice(0, 10) : '—')) + kv('Dernier match traité', esc(m.lastProcessed || '—')) + kv('Matchs · équipes · compétitions', m.matches + ' · ' + m.teams + ' · ' + m.competitions) + (m.quarantined ? kv('⚠️ Quarantaine (anomalies)', m.quarantined) : '')
       + '<p class="pro-dim">Source : ' + esc(D.provider.name) + ' · fonctionne hors connexion.</p><button class="pro-btn" onclick="EA.dbui.rebuild()">Reconstruire depuis l\'historique</button> <button class="pro-btn" onclick="EA.dbui.fullRebuild()">FULL REBUILD (réparation)</button></div>';
     h += '<div class="pro-card"><h3>🌍 Base de saison (16 championnats)</h3><p class="pro-dim">Résultats et statistiques (tirs, tirs cadrés, corners, fautes, cartons) depuis le début de la saison. Source : football-data.co.uk. Possession et xG : non disponibles dans cette source (restent UNKNOWN). Coupes d\'Europe : non couvertes.</p><button class="pro-btn" onclick="EA.dbui.loadBase()">🔄 Charger / mettre à jour la base de saison</button>' + (S.baseMsg ? '<p class="pro-dim" style="color:' + (S.baseMsg.ok ? 'var(--teal,#6EE7B7)' : 'var(--gold,#f2c14e)') + '">' + esc(S.baseMsg.t) + '</p>' : '') + '</div>';
+    h += '<div class="pro-card"><h3>🏆 Résultats européens (coller)</h3><p class="pro-dim">Ligue des Champions, Europa, Conférence : copiez les résultats depuis UEFA.com (lignes du type « 08/09/2026 Club Brugge 2-3 Aston Villa ») et collez-les ici. Seuls les <b>scores</b> sont ajoutés : ces pages ne donnent ni tirs ni corners par match.</p><select id="edbEuroComp" style="width:100%;margin:6px 0;padding:9px;border-radius:8px;background:var(--panel2,#0d0f16);color:var(--text,#eee);border:1px solid var(--line,#333)"><option value="ldc">Ligue des Champions</option><option value="uel">Ligue Europa</option><option value="uecl">Ligue Conférence</option></select><textarea id="edbEuroTxt" rows="6" placeholder="Collez ici les résultats…" style="width:100%;padding:9px;border-radius:8px;background:var(--panel2,#0d0f16);color:var(--text,#eee);border:1px solid var(--line,#333);font-size:12px"></textarea><button class="pro-btn" onclick="EA.dbui.importEuro()">➕ Ajouter ces résultats</button>' + (S.euroMsg ? '<p class="pro-dim" style="color:' + (S.euroMsg.ok ? 'var(--teal,#6EE7B7)' : 'var(--gold,#f2c14e)') + '">' + esc(S.euroMsg.t) + '</p>' : '') + '</div>';
     h += '<div class="pro-card"><h3>Importer des matchs (CSV ou sauvegarde JSON)</h3><textarea class="pro-in" id="edbCsv" rows="3" placeholder="date;domicile;extérieur;compétition;saison;hs;as;corners_h;corners_a;sot_h;sot_a">' + esc(S.csv) + '</textarea><button class="pro-btn" onclick="EA.dbui.importCsv()">Importer</button> <label class="pro-btn" style="display:inline-block;cursor:pointer">📂 Choisir le fichier .json / .csv<input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" multiple style="display:none" onchange="EA.dbui.importFile(this)"></label><p class="pro-dim">Colonnes facultatives : shots_h/a, sot_h/a, corners_h/a, cards_h/a, xg_h/a… Une cellule vide reste UNKNOWN.</p></div>';
     if (S.log) h += '<div class="pro-card"><h3>INITIALISATION DATABASE</h3><p>' + '█'.repeat(S.log.steps.length > 10 ? 10 : S.log.steps.length) + '░'.repeat(10 - Math.min(10, S.log.steps.length)) + ' ' + Math.min(100, Math.round(S.log.steps.length / 11 * 100)) + ' %</p><p>' + (S.log.error ? '⚠️ ' + esc(S.log.error) + (S.log.restored ? ' → RESTORE PREVIOUS STATE (base précédente conservée)' : '') : S.log.ready ? '━━━━━━━━━━━━<br>🟢 EA DATABASE READY<br>━━━━━━━━━━━━' : '⚪ aucune donnée') + '</p>' + S.log.steps.map(function (x) { return kv('✓ ' + x.step, esc(x.detail)); }).join('') + '</div>';
     h += '<div class="pro-card"><h3>Filtres</h3><div class="pro-fields">' + '<select class="pro-in" id="edbSport">' + opts(['football', 'basketball'], S.sport, 'Sport') + '</select><select class="pro-in" id="edbComp">' + opts(uniq(all, 'competition'), S.comp, 'Compétition') + '</select><select class="pro-in" id="edbSeason">' + opts(uniq(all, 'season'), S.season, 'Saison') + '</select>'
@@ -3244,6 +3245,14 @@ try {
       say('Base de saison chargée : ' + j.rows.length + ' matchs (' + (j.season || '?') + ', ' + Object.keys(j.leagues || {}).length + ' championnats) — ' + res.result.added + ' ajoutés, ' + res.result.updated + ' mis à jour. Fichier généré le ' + (j.generatedAt ? j.generatedAt.slice(0, 10) : '?') + '.', true);
     }).catch(function (e) { if (!auto) say('Base de saison indisponible (' + e.message + ') : êtes-vous hors ligne ? Réessayez avec du réseau.', false); });
   }
+  function importEuro() {
+    var txt = (document.getElementById('edbEuroTxt') || {}).value || '', comp = (document.getElementById('edbEuroComp') || {}).value || 'ldc';
+    var p = EAFD.parseEuroText(txt, { comp: comp });
+    if (!p.rows.length) { S.euroMsg = { ok: false, t: 'Aucun résultat reconnu. Format attendu : « 08/09/2026 Club Brugge 2-3 Aston Villa » (une ligne par match), ou des lignes « Inter 1-0 Shakhtar » sous un titre de date.' }; render(); return; }
+    var res = st().initialize([{ rows: keepUserData(p.rows) }]);
+    try { refreshLeagueDatalist('football', 'leagueListGe'); refreshTeamDatalist('football', 'teamListGe'); } catch (e) { }
+    S.euroMsg = { ok: true, t: p.rows.length + ' résultats lus (' + EAFD.EURO_COMPS[comp] + ') — ' + res.result.added + ' ajoutés' + (p.upcoming ? ', ' + p.upcoming + ' matchs à venir ignorés' : '') + (p.skipped ? ', ' + p.skipped + ' lignes sans date ignorées' : '') + '. Sans tirs ni corners.' }; render();
+  }
   function baseDue() { var t = 0; try { t = +localStorage.getItem('ea_base_loaded_at') || 0; } catch (e) { } return !t || Date.now() - t > 6 * 864e5; }   // jamais chargée (ou données effacées) ou vieille de plus de 6 jours
   function mount() {
     if (document.getElementById('view-edb')) return;
@@ -3259,7 +3268,7 @@ try {
   function analyze() { var v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }; S.inp = { home: v('edbH'), away: v('edbA'), market: v('edbM') || 'over:2.5', p: v('edbP'), odds: v('edbO'), oo: v('edbOO') };
     var num = function (x) { var n = parseFloat(String(x).replace(',', '.')); return isFinite(n) ? n : null; }, P = num(S.inp.p);
     S.analysis = EA.dbintel.analyze(st(), { sport: S.sport || 'football', competition: S.comp || undefined, home: S.inp.home, away: S.inp.away, market: S.inp.market, modelP: P == null ? null : P / 100, odds: num(S.inp.odds), oddsOther: S.inp.oo.split(/[;,\s]+/).map(num).filter(function (x) { return x != null; }) }); st().log('MODEL', 'Analyse ' + S.inp.home + ' – ' + S.inp.away + ' · ' + S.inp.market + ' → ' + S.analysis.decision); st().saveNow(); render(); }
-  EA.dbui = { h: { esc: esc, kv: kv, card: card, pct: pct, a2: a2, prov: prov, pager: pager, S: S, st: st, render: render, proRecs: proRecs, filt: filt, rowsR: rowsR }, fullRebuild: fullRebuild, loadBase: loadBase, extra: {}, extraSecs: [], setSection: function (x) { S.sec = x; S.page = 0; render(); }, analyze: analyze, sources: sources, rebuild: rebuild, importCsv: importCsv, importText: importText, importFile: importFile, render: render, store: st };
+  EA.dbui = { h: { esc: esc, kv: kv, card: card, pct: pct, a2: a2, prov: prov, pager: pager, S: S, st: st, render: render, proRecs: proRecs, filt: filt, rowsR: rowsR }, fullRebuild: fullRebuild, loadBase: loadBase, importEuro: importEuro, extra: {}, extraSecs: [], setSection: function (x) { S.sec = x; S.page = 0; render(); }, analyze: analyze, sources: sources, rebuild: rebuild, importCsv: importCsv, importText: importText, importFile: importFile, render: render, store: st };
   function injectStyle() { if (document.getElementById('edbStyle')) return; var s = document.createElement('style'); s.id = 'edbStyle'; s.textContent = '#edbRoot{max-width:100%;overflow-x:hidden}#edbRoot .pro-kv span{overflow-wrap:anywhere}#edbRoot .pro-btn{min-height:40px}#edbRoot .pro-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}#edbRoot details{margin:6px 0}#edbRoot summary{cursor:pointer;padding:6px 0;overflow-wrap:anywhere}#edbRoot textarea.pro-in{min-height:84px}'; try { (document.head || document.documentElement).appendChild(s); } catch (e) { } }
   function autoSync() { try { var src = sources(), rows = src.reduce(function (a, x) { return a.concat(x.rows); }, []); if (!rows.length) return; if (st().meta().state !== 'READY') st().initialize(src); else st().upsert(rows); } catch (e) { try { st().log('ERROR', 'Mise à jour automatique : ' + e.message); st().saveNow(); } catch (e2) { } } }
   function boot() { injectStyle(); setTimeout(autoSync, 1500); setTimeout(autoSync, 6000); setTimeout(function () { if (baseDue()) loadBase(true); }, 3500); }   // base de saison rechargée toute seule si absente (données effacées) ou ancienne
@@ -5373,7 +5382,33 @@ try {
     return out;
   }
 
-  var api = { VERSION: VERSION, DIVS: DIVS, ALIASES: ALIASES, seasonCode: seasonCode, seasonLabel: seasonLabel, url: url, csv: csv, isFdata: isFdata, isoDate: isoDate, parse: parse };
+  /* RÉSULTATS EUROPÉENS COLLÉS (pages « résultats par équipe » d'UEFA.com, etc.). Lignes lues : « 08/09/2026 Club Brugge 2-3 Aston Villa »
+     ou « Inter 1-0 Shakhtar Donetsk » sous un titre de date (« Tuesday 13 October 2026 » / « 13 octobre 2026 »). Les matchs à venir (« vs ») sont ignorés.
+     Aucune statistique (tirs, corners…) : ces pages n'en donnent pas par match. Le même match collé deux fois (page des deux équipes) n'est compté qu'une fois. */
+  var EURO_COMPS = { ldc: 'Ligue des Champions', uel: 'Ligue Europa', uecl: 'Ligue Conférence' };
+  var EURO_ALIASES = { 'Atlético de Madrid': 'Atlético Madrid', 'Atleti': 'Atlético Madrid', 'Bayern München': 'Bayern Munich', 'Leipzig': 'RB Leipzig', 'Paris': 'Paris Saint-Germain', 'Man City': 'Manchester City', 'Man United': 'Manchester United',
+    'Newcastle United': 'Newcastle', 'Tottenham Hotspur': 'Tottenham', 'Wolverhampton Wanderers': 'Wolves', 'AC Milan': 'Milan', 'Internazionale': 'Inter', 'Sporting Lisbon': 'Sporting CP', 'Sp Lisbon': 'Sporting CP', 'FC Porto': 'Porto', 'Slavia Prague': 'Slavia Praha' };
+  var MONTHS = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
+    janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12 };
+  function euroTeam(s) { s = String(s || '').replace(/\s+/g, ' ').trim(); return EURO_ALIASES[s] || s; }
+  function seasonFromDate(iso) { var y = +iso.slice(0, 4), m = +iso.slice(5, 7), a = m >= 7 ? y : y - 1; return a + '/' + String(a + 1).slice(2); }
+  function parseEuroText(text, opts) {
+    opts = opts || {}; var comp = EURO_COMPS[opts.comp] || opts.comp || 'Ligue des Champions', out = { rows: [], skipped: 0, upcoming: 0, total: 0 }, ctx = null, seen = {};
+    String(text || '').split(/\r?\n/).forEach(function (raw) {
+      var line = raw.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim(); if (!line) return;
+      var h = /^(?:[A-Za-zÀ-ÿ]+\.?,?\s+)?(\d{1,2})\s+([A-Za-zÀ-ÿ]+)\s+(\d{4})$/.exec(line);       // « Tuesday 13 October 2026 » : titre de date
+      if (h) { var mo = MONTHS[h[2].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()]; if (mo) { ctx = h[3] + '-' + String(mo).padStart(2, '0') + '-' + String(+h[1]).padStart(2, '0'); } return; }
+      if (/\s(vs|v)\s/i.test(line) && !/\d\s*[-–]\s*\d/.test(line)) { out.upcoming++; return; }
+      var r = /^(?:(\d{1,2})\/(\d{1,2})\/(\d{4})\s+)?(.+?)\s+(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(.+?)\s*(?:\(.*\))?$/.exec(line);
+      if (!r) return; out.total++;
+      var date = r[1] ? r[3] + '-' + String(+r[2]).padStart(2, '0') + '-' + String(+r[1]).padStart(2, '0') : ctx;
+      if (!date) { out.skipped++; return; }
+      var home = euroTeam(r[4]), away = euroTeam(r[7]), key = date + '|' + home + '|' + away; if (seen[key]) return; seen[key] = 1;
+      out.rows.push({ sport: 'football', competition: comp, season: seasonFromDate(date), date: date, home: home, away: away, hs: +r[5], as: +r[6], source: 'UEFA-PASTE' });
+    });
+    return out;
+  }
+  var api = { EURO_COMPS: EURO_COMPS, parseEuroText: parseEuroText, VERSION: VERSION, DIVS: DIVS, ALIASES: ALIASES, seasonCode: seasonCode, seasonLabel: seasonLabel, url: url, csv: csv, isFdata: isFdata, isoDate: isoDate, parse: parse };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EAFD = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -5393,14 +5428,25 @@ try {
   // Variantes courantes d'écriture -> clé unique. Table courte et sûre ; un nom inconnu garde sa propre clé.
   var LEAGUE_ALIAS = { premiereligue: 'premierleague', premiereleague: 'premierleague', epl: 'premierleague', englishpremierleague: 'premierleague',
     primeradivision: 'laliga', laliga1: 'laliga', laligaea: 'laliga', laliga2: 'segundadivision', segunda: 'segundadivision', laligahypermotion: 'segundadivision', laligasmartbank: 'segundadivision',
-    bundesliga1: 'bundesliga', bundesliga2: '2bundesliga', eredivise: 'eredivisie', jupilerproleague: 'proleague', belgianproleague: 'proleague', jupilerleague: 'proleague', belgique: 'proleague',
+    bundesliga1: 'bundesliga', bundesligaallemande: 'bundesliga', germanbundesliga: 'bundesliga', bundesligaautrichienne: 'austrianbundesliga', bundesligaautrichien: 'austrianbundesliga', bundesligaautriche: 'austrianbundesliga',
+    bundesligadautriche: 'austrianbundesliga', bundesligaaustria: 'austrianbundesliga', austrianbundesliga: 'austrianbundesliga', austriabundesliga: 'austrianbundesliga', bundesliga2: '2bundesliga', eredivise: 'eredivisie', jupilerproleague: 'proleague', belgianproleague: 'proleague', jupilerleague: 'proleague', belgique: 'proleague',
     primeiraliga: 'ligaportugal', liganos: 'ligaportugal', portugalliga: 'ligaportugal', sperlig: 'superlig', trendyolsuperlig: 'superlig', scottishpremiership: 'scottishpremiership', scotlandpremiership: 'scottishpremiership',
-    championnatd: 'championship', efl: 'championship', serie1: 'seriea', ligue1ubereats: 'ligue1', ligue1mcdonalds: 'ligue1', ligue2bkt: 'ligue2' };
+    liguedeschampions: 'championsleague', uefachampionsleague: 'championsleague', ldc: 'championsleague', ligueeuropa: 'europaleague', uefaeuropaleague: 'europaleague', uel: 'europaleague',
+    ligueconference: 'conferenceleague', liguedelaconference: 'conferenceleague', uefaconferenceleague: 'conferenceleague', uecl: 'conferenceleague', championnatd: 'championship', efl: 'championship', serie1: 'seriea', ligue1ubereats: 'ligue1', ligue1mcdonalds: 'ligue1', ligue2bkt: 'ligue2' };
   function leagueKey(name) { var k = norm(name).replace(/[^a-z0-9]+/g, ''); return LEAGUE_ALIAS[k] || k; }
   // Surnoms usuels -> nom tel qu'écrit dans la base (football-data). Table courte ; le reste passe par la recherche exacte puis unique.
   var TEAM_ALIAS = { psg: 'paris saint-germain', om: 'marseille', ol: 'lyon', barca: 'barcelona', 'fc barcelone': 'barcelona', barcelone: 'barcelona', real: 'real madrid', atletico: 'atletico madrid', 'atletico de madrid': 'atletico madrid',
     'man utd': 'manchester united', 'man u': 'manchester united', 'man united': 'manchester united', 'man city': 'manchester city', spurs: 'tottenham', juve: 'juventus', bayern: 'bayern munich', 'bayern munchen': 'bayern munich',
     'inter milan': 'inter', internazionale: 'inter', 'ac milan': 'milan', wolves: 'wolves', newcastle: 'newcastle', 'nottingham forest': "nott'm forest", 'borussia dortmund': 'dortmund', 'bayer leverkusen': 'leverkusen' };
+  var EURO_KEYS = { ldc: 'championsleague', uel: 'europaleague', uecl: 'conferenceleague' };   // code de l'application -> clé de compétition
+  function isEuropeKey(k) { return k === 'championsleague' || k === 'europaleague' || k === 'conferenceleague'; }
+  // Une même équipe peut s'écrire de plusieurs façons selon la source (UEFA, football-data, vos saisies) : on compare sur cette clé.
+  var TEAM_EQUIV = { 'atletico de madrid': 'atletico madrid', 'ath madrid': 'atletico madrid', 'bayern munchen': 'bayern munich', leipzig: 'rb leipzig', 'sp lisbon': 'sporting cp', 'sporting lisbon': 'sporting cp',
+    paris: 'paris saint-germain', 'paris sg': 'paris saint-germain', psg: 'paris saint-germain', 'paris saint germain': 'paris saint-germain', 'man city': 'manchester city', 'man united': 'manchester united', 'man utd': 'manchester united',
+    'newcastle united': 'newcastle', 'tottenham hotspur': 'tottenham', spurs: 'tottenham', 'wolverhampton wanderers': 'wolves', 'ac milan': 'milan', internazionale: 'inter', 'inter milan': 'inter', 'borussia dortmund': 'dortmund',
+    'bayer leverkusen': 'leverkusen', 'real sociedad': 'sociedad', 'real betis': 'betis', 'celta vigo': 'celta', 'rayo vallecano': 'vallecano', 'athletic bilbao': 'ath bilbao', 'eintracht francfort': 'ein frankfurt', 'eintracht frankfurt': 'ein frankfurt',
+    'borussia monchengladbach': "m'gladbach", 'nottingham forest': "nott'm forest", 'fc porto': 'porto', 'slavia prague': 'slavia praha', 'bodo/glimt': 'bodo glimt', 'bodo glimt': 'bodo glimt' };
+  function teamKey(name) { var k = norm(name); return TEAM_EQUIV[k] || k; }
   function ok(m) { return m && m.home && m.away && m.hs != null && m.as != null; }
   function seasonOf(matches, key) { var best = null; matches.forEach(function (m) { if (leagueKey(m.competition) === key && m.season && (!best || m.season > best)) best = m.season; }); return best; }
 
@@ -5426,10 +5472,12 @@ try {
   }
   function teamNames(matches) { var set = {}; (matches || []).forEach(function (m) { if (ok(m)) { set[m.home] = 1; set[m.away] = 1; } }); return Object.keys(set).sort(); }
   // Retrouve une équipe de la base à partir de ce que vous tapez. Renvoie { name, how } ou { name:null, candidates }.
-  function findTeam(matches, query) {
+  function findTeam(matches, query, compKey) {
     var q = norm(query); if (q.length < 2) return { name: null, candidates: [] };
-    var names = teamNames(matches), by = {}; names.forEach(function (n) { by[norm(n)] = n; });
+    var names = teamNames(inComp(matches, compKey)), by = {}; names.forEach(function (n) { by[norm(n)] = n; });
     if (by[q]) return { name: by[q], how: 'exact' };
+    var byKey = {}; names.forEach(function (n) { byKey[teamKey(n)] = n; });
+    if (byKey[teamKey(query)]) return { name: byKey[teamKey(query)], how: 'alias' };   // « PSG » = « Paris SG » = « Paris Saint-Germain » selon la source
     var al = TEAM_ALIAS[q]; if (al && by[al]) return { name: by[al], how: 'alias' };
     if (al) { var hit = names.filter(function (n) { return norm(n).indexOf(al) === 0; }); if (hit.length === 1) return { name: hit[0], how: 'alias' }; }
     if (q.length >= 4) {
@@ -5440,26 +5488,36 @@ try {
     }
     return { name: null, candidates: [] };
   }
-  function playedBy(matches, team) {
-    return (matches || []).filter(function (m) { return ok(m) && (m.home === team || m.away === team); }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  // Matchs joués par l'équipe (comparaison tolérante sur le nom). Avec compKey : uniquement cette compétition, saison la plus récente.
+  function inComp(matches, compKey) {
+    if (!compKey) return matches || [];
+    var s = seasonOf(matches || [], compKey); return (matches || []).filter(function (m) { return leagueKey(m.competition) === compKey && (!s || m.season === s); });
+  }
+  function isTeam(m, team, side) { var t = teamKey(team); return side === 'home' ? teamKey(m.home) === t : side === 'away' ? teamKey(m.away) === t : (teamKey(m.home) === t || teamKey(m.away) === t); }
+  function playedBy(matches, team, compKey) {
+    return inComp(matches, compKey).filter(function (m) { return ok(m) && isTeam(m, team); }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
   }
   // Séries [buts de l'équipe, buts de l'adversaire], du plus ancien au plus récent (ordre interne de l'application). venue : 'home' | 'away' | null.
-  function teamForm(matches, team, n, venue) {
-    var rows = playedBy(matches, team).filter(function (m) { return venue === 'home' ? m.home === team : venue === 'away' ? m.away === team : true; });
-    return rows.slice(-(n || 5)).map(function (m) { return m.home === team ? [m.hs, m.as] : [m.as, m.hs]; });
+  function teamForm(matches, team, n, venue, compKey) {
+    var rows = playedBy(matches, team, compKey).filter(function (m) { return venue === 'home' ? isTeam(m, team, 'home') : venue === 'away' ? isTeam(m, team, 'away') : true; });
+    return rows.slice(-(n || 5)).map(function (m) { return isTeam(m, team, 'home') ? [m.hs, m.as] : [m.as, m.hs]; });
+  }
+  // Matchs de l'équipe dans UNE compétition (ex. Ligue des Champions), du plus ancien au plus récent : [{ f, a, venue:'D'|'E', date }]. Jamais ceux d'une autre compétition.
+  function compMatches(matches, team, compKey) {
+    return playedBy(matches, team, compKey).map(function (m) { var h = isTeam(m, team, 'home'); return { f: h ? m.hs : m.as, a: h ? m.as : m.hs, venue: h ? 'D' : 'E', date: m.date }; });
   }
   // Moyennes de l'équipe sur ses n derniers matchs (stat par stat : seuls les matchs où la stat existe comptent). Possession / xG : absents -> null.
-  function teamAvgStats(matches, team, n) {
-    var rows = playedBy(matches, team).slice(-(n || 10)), out = { n: rows.length }, def = { sot: 'sot', shots: 'shots', corners: 'corners', cards: 'cards', fouls: 'fouls' };
+  function teamAvgStats(matches, team, n, compKey) {
+    var rows = playedBy(matches, team, compKey).slice(-(n || 10)), out = { n: rows.length }, def = { sot: 'sot', shots: 'shots', corners: 'corners', cards: 'cards', fouls: 'fouls' };
     Object.keys(def).forEach(function (k) {
-      var s = 0, c = 0; rows.forEach(function (m) { var st = m.stats || {}, v = st[def[k] + (m.home === team ? '_h' : '_a')]; if (v != null && isFinite(v)) { s += v; c++; } });
+      var s = 0, c = 0; rows.forEach(function (m) { var st = m.stats || {}, v = st[def[k] + (isTeam(m, team, 'home') ? '_h' : '_a')]; if (v != null && isFinite(v)) { s += v; c++; } });
       out[k] = c >= 3 ? s / c : null; out[k + 'N'] = c;
     });
     return out;
   }
   // Classement de la saison la plus récente du championnat d'une équipe : { rank, points, totalTeams, played, competition, season } ou null.
-  function leagueTable(matches, team) {
-    var last = playedBy(matches, team).slice(-1)[0]; if (!last || !last.competition) return null;
+  function leagueTable(matches, team, compKey) {
+    var last = playedBy(matches, team, compKey).slice(-1)[0]; if (!last || !last.competition) return null;
     var key = leagueKey(last.competition), rows = matches.filter(function (m) { return ok(m) && leagueKey(m.competition) === key && m.season === last.season; });
     if (rows.length < 10) return null;
     var T = {}; rows.forEach(function (m) {
@@ -5467,10 +5525,10 @@ try {
       h.n++; a.n++; h.gf += m.hs; a.gf += m.as; h.gd += m.hs - m.as; a.gd += m.as - m.hs;
       if (m.hs > m.as) h.p += 3; else if (m.hs < m.as) a.p += 3; else { h.p++; a.p++; }
     });
-    var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (x, y) { return y.p - x.p || y.gd - x.gd || y.gf - x.gf; }), i = L.findIndex(function (x) { return x.t === team; });
+    var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (x, y) { return y.p - x.p || y.gd - x.gd || y.gf - x.gf; }), i = L.findIndex(function (x) { return teamKey(x.t) === teamKey(team); });
     return i < 0 ? null : { rank: i + 1, points: L[i].p, totalTeams: L.length, played: L[i].n, competition: last.competition, season: last.season };
   }
-  var api = { VERSION: VERSION, norm: norm, leagueKey: leagueKey, competitions: competitions, leagueStats: leagueStats, teamNames: teamNames, findTeam: findTeam, teamForm: teamForm, teamAvgStats: teamAvgStats, leagueTable: leagueTable };
+  var api = { VERSION: VERSION, EURO_KEYS: EURO_KEYS, isEuropeKey: isEuropeKey, teamKey: teamKey, compMatches: compMatches, norm: norm, leagueKey: leagueKey, competitions: competitions, leagueStats: leagueStats, teamNames: teamNames, findTeam: findTeam, teamForm: teamForm, teamAvgStats: teamAvgStats, leagueTable: leagueTable };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EAL = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -7353,7 +7411,7 @@ function betStatusFromRecord(rec, bet){
 // reconstruise entièrement à chaque affichage (ce qui changeait les paris
 // choisis dès qu'un match était ajouté/retiré de DB[sport]), et évite que
 // des matchs d'un jour précédent — encore présents dans DB[sport] à cause
-// des 24h de TTL — viennent alimenter le combiné du jour en cours. Une fois
+// des 48h de TTL — viennent alimenter le combiné du jour en cours. Une fois
 // une jambe enregistrée pour aujourd'hui, elle reste jusqu'au changement de
 // jour ; seul son statut (hit/miss/pending) est rafraîchi en direct. --
 const PRIVATE_COMBO_STATE_KEY = 'ea_private_combo_state';
@@ -7438,7 +7496,7 @@ function buildPrivateCombos(sport){
     let legs = (state.legsByRisk[riskLevel] || []).map(l=>{
       const fresh0 = latest[l.nameA+'|'+l.nameB];
       const rec = fresh0 || byId[l.matchKey];
-      if(!rec) return l; // match hors de la fenêtre des 24 h : on garde la jambe telle quelle
+      if(!rec) return l; // match hors de la fenêtre des 48 h : on garde la jambe telle quelle
       const newer = !!(fresh0 && fresh0.id !== l.matchKey);
       const pool = pools[rec.id] || poolOf(rec);
       const k = (l.eval && window.EAM) ? EAM.evKey(l.eval) : null;
@@ -8152,11 +8210,11 @@ async function refreshLeagueDatalist(sport, datalistId){
 
 /* ================================================================
    5. STOCKAGE — Histoire : chaque analyse expire individuellement,
-   24h après sa création (et non plus par purge globale), pour laisser
+   48h après sa création (et non plus par purge globale), pour laisser
    une bonne marge de temps pour noter le résultat réel du match.
 ================================================================= */
 const STORE_KEY = 'ea_v3_store';
-const RECORD_TTL_MS = 24*60*60*1000; // durée de vie individuelle d'une analyse
+const RECORD_TTL_MS = 48*60*60*1000; // durée de vie individuelle d'une analyse (48 h ; 24 h avant)
 function freshDB(){ return {football:[], basketball:[]}; }
 let DB = freshDB();
 function purgeExpiredRecords(){
@@ -8443,7 +8501,7 @@ function applyMarketRecalibration(sport, bets, league){
 }
 
 /* ================================================================
-   5ter. JOURNAL QUOTIDIEN — archive permanente (au-delà des 24h de
+   5ter. JOURNAL QUOTIDIEN — archive permanente (au-delà des 48h de
    l'Histoire) des paris vérifiés et des scores exacts trouvés, classée
    par jour, dans l'esprit "Historique des astuces" d'apps comme BetOnAir.
 ================================================================= */
@@ -8723,7 +8781,7 @@ function maybePromptPlayStoreRating(evaluations){
    bilan vérifié permanent) en fichier JSON téléchargeable. Seul moyen
    de ne pas tout perdre si le cache du navigateur est vidé.
 ================================================================= */
-/* Compte à rebours avant l'expiration du plus proche pari (chaque pari a son propre TTL de 24h) */
+/* Compte à rebours avant l'expiration du plus proche pari (chaque pari a son propre TTL de 48h) */
 function msUntilReset(){
   const now = Date.now();
   let soonest = null;
@@ -8902,34 +8960,67 @@ function lookupFailureMessage(data){
   if(data.reason==='auth') return 'Service de recherche indisponible pour le moment — saisie manuelle.';
   return 'Équipe introuvable en ligne — saisie manuelle.';
 }
-/* Remplit depuis la BASE DE SAISON (aucun appel en ligne) : séries (5 derniers matchs, 5 à domicile / à l'extérieur), moyennes tirs cadrés / tirs / corners / cartons
-   (10 derniers matchs), classement, championnat. Ne remplace JAMAIS une case déjà remplie. Possession et xG : absents de la source, jamais inventés. */
-function autoFillFromDb(which){
+/* REMPLISSAGE DEPUIS LA BASE DE SAISON — déclenché par le CHAMPIONNAT (ou la compétition européenne), jamais par le nom des équipes.
+   Championnat : moyennes tirs cadrés / tirs / corners / cartons + classement, calculés sur CE championnat seulement.
+   Ligue des Champions / Europa / Conférence : les matchs déjà joués dans la compétition vont dans le bloc « Matchs de la compétition européenne » ;
+   les moyennes viennent des matchs de la compétition (si la base en a : sinon les cases restent vides, jamais celles du championnat).
+   Les séries A / B / domicile / extérieur ne sont JAMAIS remplies ici : c'est vous. Une case saisie par vous n'est jamais remplacée ; une case remplie
+   par l'application est mise à jour (ou vidée) quand vous changez de compétition. */
+const euroAuto = {A:false, B:false};   // true = matchs européens remplis par l'application (remplaçables) ; faux dès que vous en ajoutez ou retirez un
+const EURO_LABEL = {championsleague:'Ligue des Champions', europaleague:'Ligue Europa', conferenceleague:'Ligue Conférence'};
+const AUTO_IDS = ['shotsA','shotsAllA','cornersA','cardsA','shotsB','shotsAllB','cornersB','cardsB','rankA','ptsA','rankB','ptsB','totalTeams'];
+AUTO_IDS.forEach(id=>{ const el=document.getElementById(id); if(el) el.addEventListener('input', e=>{ if(e.isTrusted) el.dataset.autofill=''; }); });
+function currentCompetition(){
   if(!window.EAL) return null;
-  const ms=eaDbMatches(); if(!ms.length) return null;
-  const q=document.getElementById(which==='A'?'nameA':'nameB').value.trim(); if(!q || q==='A' || q==='B') return null;
-  const r=EAL.findTeam(ms,q); if(!r.name) return {ok:false, candidates:r.candidates||[]};
-  const team=r.name, did=[], serKey=which==='A'?'aSerie':'bSerie', venKey=which==='A'?'aDom':'bExt';
-  if(store[serKey].length===0){ const f=EAL.teamForm(ms,team,5); if(f.length){ store[serKey].push(...f); renderChips(serKey); did.push(`${f.length} derniers matchs`); } }
-  if(store[venKey].length===0){ const f=EAL.teamForm(ms,team,5,which==='A'?'home':'away'); if(f.length){ store[venKey].push(...f); renderChips(venKey); did.push(`${f.length} ${which==='A'?'à domicile':'à l\'extérieur'}`); } }
-  const av=EAL.teamAvgStats(ms,team,10); let nAdv=0;
-  [['shots'+which,av.sot],['shotsAll'+which,av.shots],['corners'+which,av.corners],['cards'+which,av.cards]].forEach(([id,v])=>{
-    const el=document.getElementById(id); if(el && v!=null && el.value===''){ el.value=String(Math.round(v*10)/10); el.dispatchEvent(new Event('input',{bubbles:true})); nAdv++; }
-  });
-  if(nAdv) did.push(`${nAdv} moyennes (tirs, corners, cartons)`);
-  const tb=EAL.leagueTable(ms,team);
-  if(tb){
-    const setS=(id,v)=>{ const el=document.getElementById(id); if(el && el.value==='' && v!=null){ el.value=v; standings[id]=v; return true; } return false; };
-    const a=setS(which==='A'?'rankA':'rankB',tb.rank), b=setS(which==='A'?'ptsA':'ptsB',tb.points); setS('totalTeams',tb.totalTeams);
-    if(a||b){ updateRankPreview(which); did.push(`classement ${tb.rank}e · ${tb.points} pts`); }
-    const lg=document.getElementById('leagueGe');
-    if(lg && lg.value.trim()===''){ const c=EAL.competitions(ms).find(x=>x.key===EAL.leagueKey(tb.competition)); lg.value=(c&&c.name)||tb.competition; lg.dispatchEvent(new Event('input',{bubbles:true})); did.push(`championnat : ${lg.value}`); }
-  }
-  return {ok:true, team, did, how:r.how};
+  if(matchFlags.matchType==='europe'){ const key=EAL.EURO_KEYS[matchFlags.euroComp]; return key ? {kind:'europe', key, label:EURO_LABEL[key]} : null; }
+  const lg=(matchFlags.league||'').trim(); if(!lg) return null;
+  const key=EAL.leagueKey(lg); return {kind: EAL.isEuropeKey(key)?'europe':'league', key, label: EAL.isEuropeKey(key) ? EURO_LABEL[key] : lg};
 }
-['A','B'].forEach(T=>{ const el=document.getElementById('name'+T); if(!el) return; el.addEventListener('change', ()=>{
-  const st=document.getElementById('autoFillStatus'+T); if(store[T==='A'?'aSerie':'bSerie'].length) return;   // séries déjà là : on n'y touche pas
-  const r=autoFillFromDb(T); if(r && r.ok && r.did.length && st){ st.style.color='var(--teal)'; st.textContent=`✓ ${r.team} (base de saison) — ${r.did.join(' · ')}`; } }); });
+function setAutoField(id, v, oneDecimal){
+  const el=document.getElementById(id); if(!el) return false; const mine=el.dataset.autofill==='1';
+  if(v==null){ if(mine){ el.value=''; el.dataset.autofill=''; el.dispatchEvent(new Event('input',{bubbles:true})); } return false; }
+  if(el.value!=='' && !mine) return false;   // saisi par vous : intouchable
+  el.value=String(oneDecimal ? Math.round(v*10)/10 : v); el.dataset.autofill='1'; el.dispatchEvent(new Event('input',{bubbles:true})); return true;
+}
+function clearAutoFields(){ AUTO_IDS.forEach(id=>setAutoField(id,null)); ['A','B'].forEach(T=>{ if(euroAuto[T]){ euroStore[T]=[]; euroAuto[T]=false; renderEuroChips(T); } }); }
+function fillFromCompetition(comp, which){
+  const ms=eaDbMatches(), result={};
+  which.forEach(T=>{
+    const q=document.getElementById('name'+T).value.trim(), st=document.getElementById('autoFillStatus'+T);
+    const say=(txt,good)=>{ if(st){ st.style.color=good?'var(--teal)':'var(--text-faint)'; st.textContent=txt; } };
+    if(!q || q==='A' || q==='B' || q.length<2){ say(`${comp.label} : saisissez le nom de l'équipe, puis touchez 🔎.`,false); return; }
+    const r=EAL.findTeam(ms,q,comp.key);
+    if(!r.name){ say(`« ${q} » : aucun match en ${comp.label} dans la base${r.candidates&&r.candidates.length?' — vouliez-vous dire '+r.candidates.join(', ')+' ?':''}.`,false); result[T]=null; return; }
+    const did=[];
+    if(comp.kind==='europe'){
+      const cm=EAL.compMatches(ms,r.name,comp.key).slice(0,8);   // phase de ligue (8 journées) ; les tours suivants se saisissent à la main
+      if(euroStore[T].length===0 || euroAuto[T]){
+        euroStore[T]=cm.map((m,i)=>({f:m.f, a:m.a, venue:m.venue, round:'J'+(i+1)})); euroAuto[T]=cm.length>0; renderEuroChips(T);
+        did.push(cm.length ? `${cm.length} match${cm.length>1?'s':''} déjà joué${cm.length>1?'s':''} en ${comp.label}` : `aucun match joué en ${comp.label} dans la base`);
+      } else did.push('matchs européens déjà saisis : non modifiés');
+    }
+    const av=EAL.teamAvgStats(ms,r.name,10,comp.key); let n=0;
+    [['shots'+T,av.sot],['shotsAll'+T,av.shots],['corners'+T,av.corners],['cards'+T,av.cards]].forEach(([id,v])=>{ if(setAutoField(id,v,true)) n++; });
+    if(n) did.push(`${n} moyennes tirs/corners/cartons (${av.n} derniers matchs en ${comp.label})`);
+    else if(comp.kind==='europe' && av.sotN===0 && av.cornersN===0) did.push(`pas de tirs ni de corners pour ${comp.label} dans la base (cases laissées vides)`);
+    if(comp.kind==='league'){
+      const tb=EAL.leagueTable(ms,r.name,comp.key);
+      if(tb){ const a=setAutoField(T==='A'?'rankA':'rankB',tb.rank), b=setAutoField(T==='A'?'ptsA':'ptsB',tb.points); setAutoField('totalTeams',tb.totalTeams); if(a||b){ updateRankPreview(T); did.push(`classement ${tb.rank}e · ${tb.points} pts`); } }
+    } else { setAutoField(T==='A'?'rankA':'rankB',null); setAutoField(T==='A'?'ptsA':'ptsB',null); }
+    say(`✓ ${r.name} · ${comp.label} — ${did.join(' · ')||'déjà rempli, rien remplacé'}`, true); result[T]=r.name;
+  });
+  return result;
+}
+let __compBusy=false;
+function onCompetitionChosen(){
+  const comp=currentCompetition(); if(!comp){ clearAutoFields(); return; }
+  if(comp.kind==='europe' && matchFlags.matchType!=='europe'){   // « Ligue des Champions » tapé dans le champ championnat : on bascule sur le bloc Europe
+    const mt=document.getElementById('matchTypeGe'); mt.value='europe'; mt.dispatchEvent(new Event('change'));
+    const code=Object.keys(EAL.EURO_KEYS).find(c=>EAL.EURO_KEYS[c]===comp.key), ec=document.getElementById('euroCompGe'); if(code && ec){ ec.value=code; ec.dispatchEvent(new Event('change')); }
+  }
+  fillFromCompetition(comp,['A','B']);
+}
+['leagueGe','matchTypeGe','euroCompGe'].forEach(id=>{ const el=document.getElementById(id); if(el) el.addEventListener('change', ()=>setTimeout(()=>{ if(__compBusy) return; __compBusy=true; try{ onCompetitionChosen(); }finally{ __compBusy=false; } },0)); });
 async function autoFillFootballTeam(which){
   const nameInput = document.getElementById(which==='A'?'nameA':'nameB');
   const teamName = nameInput.value.trim();
@@ -8939,13 +9030,8 @@ async function autoFillFootballTeam(which){
     try{AudioFX.error();}catch(e){}
     return;
   }
-  const dbr = autoFillFromDb(which);   // 1) la base de saison (hors ligne), 2) à défaut le service en ligne ci-dessous
-  if(dbr && dbr.ok){
-    statusEl.style.color = 'var(--teal)';
-    statusEl.textContent = dbr.did.length ? `✓ ${dbr.team} (base de saison) — ${dbr.did.join(' · ')}` : `${dbr.team} trouvée dans la base de saison : les cases sont déjà remplies, rien n'a été remplacé.`;
-    try{AudioFX.confirm();}catch(e){}
-    return;
-  }
+  const comp = currentCompetition();   // 🔎 : base de saison d'abord, pour le championnat choisi ; sinon (ou équipe absente de la base) le service en ligne ci-dessous
+  if(comp && !__compBusy){ const res=fillFromCompetition(comp,[which]); if(res[which]){ try{AudioFX.confirm();}catch(e){} return; } }
   const btn = document.getElementById('autoFillBtn'+which);
   btn.disabled = true; statusEl.style.color = 'var(--text-faint)'; statusEl.textContent = 'Recherche…';
   const {ok, data} = await apiGet('/api/team-lookup', {sport:'football', team:teamName});
@@ -9204,6 +9290,7 @@ function renderEuroChips(T){
       const round = startJ!=null ? 'J'+Math.min(8,startJ+i) : roundSel.value;
       euroStore[T].push({f:p[0], a:p[1], venue:p[2]||venue, round});
     });
+    euroAuto[T]=false;
     if(startJ!=null) roundSel.value='J'+Math.min(8, startJ+parsed.length);
     input.value=''; input.classList.remove('err'); renderEuroChips(T);
   };
@@ -9211,7 +9298,7 @@ function renderEuroChips(T){
   block.addEventListener('click', e=>{
     const t=e.target;
     if(t.classList.contains('add-btn') && t.dataset.euro) addEuro(t.dataset.euro);
-    if(t.classList.contains('x') && t.dataset.euro){ euroStore[t.dataset.euro].splice(parseInt(t.dataset.idx,10),1); renderEuroChips(t.dataset.euro); }
+    if(t.classList.contains('x') && t.dataset.euro){ euroStore[t.dataset.euro].splice(parseInt(t.dataset.idx,10),1); euroAuto[t.dataset.euro]=false; renderEuroChips(t.dataset.euro); }
   });
   block.addEventListener('keydown', e=>{ if(e.target.tagName==='INPUT' && e.key==='Enter' && e.target.id.indexOf('in-euro')===0) addEuro(e.target.id.replace('in-euro','')); });
   document.getElementById('euroCompGe').addEventListener('change', e=>{ matchFlags.euroComp=e.target.value; });
@@ -9220,7 +9307,7 @@ function renderEuroChips(T){
   ['rotA','rotB','stakeA','stakeB'].forEach(id=>{ const el=document.getElementById(id); if(el) el.addEventListener('change', e=>{ matchFlags[id]=e.target.value; }); });
 })();
 function euroResetGe(){
-  euroStore.A=[]; euroStore.B=[];
+  euroStore.A=[]; euroStore.B=[]; euroAuto.A=false; euroAuto.B=false;
   ['A','B'].forEach(T=>{ renderEuroChips(T); const i=document.getElementById('in-euro'+T); if(i) i.value='';
     const v=document.getElementById('euroVenue'+T); if(v) v.value='D'; const r=document.getElementById('euroRound'+T); if(r) r.value='J1'; });
   const c=document.getElementById('euroCompGe'); if(c) c.value='ldc'; matchFlags.euroComp='ldc';

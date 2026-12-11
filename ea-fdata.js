@@ -70,7 +70,33 @@
     return out;
   }
 
-  var api = { VERSION: VERSION, DIVS: DIVS, ALIASES: ALIASES, seasonCode: seasonCode, seasonLabel: seasonLabel, url: url, csv: csv, isFdata: isFdata, isoDate: isoDate, parse: parse };
+  /* RÉSULTATS EUROPÉENS COLLÉS (pages « résultats par équipe » d'UEFA.com, etc.). Lignes lues : « 08/09/2026 Club Brugge 2-3 Aston Villa »
+     ou « Inter 1-0 Shakhtar Donetsk » sous un titre de date (« Tuesday 13 October 2026 » / « 13 octobre 2026 »). Les matchs à venir (« vs ») sont ignorés.
+     Aucune statistique (tirs, corners…) : ces pages n'en donnent pas par match. Le même match collé deux fois (page des deux équipes) n'est compté qu'une fois. */
+  var EURO_COMPS = { ldc: 'Ligue des Champions', uel: 'Ligue Europa', uecl: 'Ligue Conférence' };
+  var EURO_ALIASES = { 'Atlético de Madrid': 'Atlético Madrid', 'Atleti': 'Atlético Madrid', 'Bayern München': 'Bayern Munich', 'Leipzig': 'RB Leipzig', 'Paris': 'Paris Saint-Germain', 'Man City': 'Manchester City', 'Man United': 'Manchester United',
+    'Newcastle United': 'Newcastle', 'Tottenham Hotspur': 'Tottenham', 'Wolverhampton Wanderers': 'Wolves', 'AC Milan': 'Milan', 'Internazionale': 'Inter', 'Sporting Lisbon': 'Sporting CP', 'Sp Lisbon': 'Sporting CP', 'FC Porto': 'Porto', 'Slavia Prague': 'Slavia Praha' };
+  var MONTHS = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
+    janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12 };
+  function euroTeam(s) { s = String(s || '').replace(/\s+/g, ' ').trim(); return EURO_ALIASES[s] || s; }
+  function seasonFromDate(iso) { var y = +iso.slice(0, 4), m = +iso.slice(5, 7), a = m >= 7 ? y : y - 1; return a + '/' + String(a + 1).slice(2); }
+  function parseEuroText(text, opts) {
+    opts = opts || {}; var comp = EURO_COMPS[opts.comp] || opts.comp || 'Ligue des Champions', out = { rows: [], skipped: 0, upcoming: 0, total: 0 }, ctx = null, seen = {};
+    String(text || '').split(/\r?\n/).forEach(function (raw) {
+      var line = raw.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim(); if (!line) return;
+      var h = /^(?:[A-Za-zÀ-ÿ]+\.?,?\s+)?(\d{1,2})\s+([A-Za-zÀ-ÿ]+)\s+(\d{4})$/.exec(line);       // « Tuesday 13 October 2026 » : titre de date
+      if (h) { var mo = MONTHS[h[2].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()]; if (mo) { ctx = h[3] + '-' + String(mo).padStart(2, '0') + '-' + String(+h[1]).padStart(2, '0'); } return; }
+      if (/\s(vs|v)\s/i.test(line) && !/\d\s*[-–]\s*\d/.test(line)) { out.upcoming++; return; }
+      var r = /^(?:(\d{1,2})\/(\d{1,2})\/(\d{4})\s+)?(.+?)\s+(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(.+?)\s*(?:\(.*\))?$/.exec(line);
+      if (!r) return; out.total++;
+      var date = r[1] ? r[3] + '-' + String(+r[2]).padStart(2, '0') + '-' + String(+r[1]).padStart(2, '0') : ctx;
+      if (!date) { out.skipped++; return; }
+      var home = euroTeam(r[4]), away = euroTeam(r[7]), key = date + '|' + home + '|' + away; if (seen[key]) return; seen[key] = 1;
+      out.rows.push({ sport: 'football', competition: comp, season: seasonFromDate(date), date: date, home: home, away: away, hs: +r[5], as: +r[6], source: 'UEFA-PASTE' });
+    });
+    return out;
+  }
+  var api = { EURO_COMPS: EURO_COMPS, parseEuroText: parseEuroText, VERSION: VERSION, DIVS: DIVS, ALIASES: ALIASES, seasonCode: seasonCode, seasonLabel: seasonLabel, url: url, csv: csv, isFdata: isFdata, isoDate: isoDate, parse: parse };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EAFD = api;
 })(typeof window !== 'undefined' ? window : globalThis);
