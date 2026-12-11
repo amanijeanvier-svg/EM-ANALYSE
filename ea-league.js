@@ -50,6 +50,8 @@
   function leagueStats(matches, league, minN) {
     var key = leagueKey(league); if (!key) return null; var s = seasonOf(matches || [], key); if (!s) return null;
     var rows = matches.filter(function (m) { return ok(m) && leagueKey(m.competition) === key && m.season === s; });
+    var fd = rows.filter(function (m) { return m.source === 'FOOTBALL-DATA'; });
+    if (fd.length >= (minN || 30)) rows = fd;   // championnat complet de la base : vos saisies (écritures variées, autre pays) ne faussent pas les moyennes
     if (rows.length < (minN || 30)) return null;
     var hg = 0, ag = 0, hw = 0, aw = 0, d = 0; rows.forEach(function (m) { hg += m.hs; ag += m.as; if (m.hs > m.as) hw++; else if (m.hs < m.as) aw++; else d++; });
     var n = rows.length; return { avgHomeGoals: hg / n, avgAwayGoals: ag / n, homeWinPct: hw / n, awayWinPct: aw / n, drawPct: d / n, n: n, season: s, source: 'base' };
@@ -99,20 +101,28 @@
     });
     return out;
   }
-  // Classement de la saison la plus récente du championnat d'une équipe : { rank, points, totalTeams, played, competition, season } ou null.
+  // Équipes du championnat COMPLET de la base (source football-data) pour une compétition : { n, keys:{clé d'équipe:true}, season } ou null.
+  function baseLeague(matches, compKey) {
+    var s = seasonOf(matches || [], compKey); if (!s) return null;
+    var rows = (matches || []).filter(function (m) { return ok(m) && leagueKey(m.competition) === compKey && m.season === s && m.source === 'FOOTBALL-DATA'; });
+    if (rows.length < 10) return null;
+    var keys = {}, n = 0; rows.forEach(function (m) { [m.home, m.away].forEach(function (t) { var k = teamKey(t); if (!keys[k]) { keys[k] = true; n++; } }); });
+    return { n: n, keys: keys, season: s, rows: rows };
+  }
+  // Classement de la saison la plus récente. Calculé UNIQUEMENT sur le championnat complet de la base : un classement fait avec des matchs saisis
+  // à la main serait faux (équipes manquantes ou d'un autre pays : « 21 équipes en Bundesliga »). Équipe absente de la base du championnat -> null.
   function leagueTable(matches, team, compKey) {
     var last = playedBy(matches, team, compKey).slice(-1)[0]; if (!last || !last.competition) return null;
-    var key = leagueKey(last.competition), rows = matches.filter(function (m) { return ok(m) && leagueKey(m.competition) === key && m.season === last.season; });
-    if (rows.length < 10) return null;
-    var T = {}; rows.forEach(function (m) {
-      var h = T[m.home] || (T[m.home] = { t: m.home, p: 0, gd: 0, gf: 0, n: 0 }), a = T[m.away] || (T[m.away] = { t: m.away, p: 0, gd: 0, gf: 0, n: 0 });
+    var key = compKey || leagueKey(last.competition), B = baseLeague(matches, key); if (!B || !B.keys[teamKey(team)]) return null;
+    var T = {}; B.rows.forEach(function (m) {
+      var hk = teamKey(m.home), ak = teamKey(m.away), h = T[hk] || (T[hk] = { t: m.home, p: 0, gd: 0, gf: 0, n: 0 }), a = T[ak] || (T[ak] = { t: m.away, p: 0, gd: 0, gf: 0, n: 0 });
       h.n++; a.n++; h.gf += m.hs; a.gf += m.as; h.gd += m.hs - m.as; a.gd += m.as - m.hs;
       if (m.hs > m.as) h.p += 3; else if (m.hs < m.as) a.p += 3; else { h.p++; a.p++; }
     });
     var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (x, y) { return y.p - x.p || y.gd - x.gd || y.gf - x.gf; }), i = L.findIndex(function (x) { return teamKey(x.t) === teamKey(team); });
-    return i < 0 ? null : { rank: i + 1, points: L[i].p, totalTeams: L.length, played: L[i].n, competition: last.competition, season: last.season };
+    return i < 0 ? null : { rank: i + 1, points: L[i].p, totalTeams: L.length, played: L[i].n, competition: B.rows[0].competition, season: B.season };
   }
-  var api = { VERSION: VERSION, EURO_KEYS: EURO_KEYS, isEuropeKey: isEuropeKey, teamKey: teamKey, compMatches: compMatches, norm: norm, leagueKey: leagueKey, competitions: competitions, leagueStats: leagueStats, teamNames: teamNames, findTeam: findTeam, teamForm: teamForm, teamAvgStats: teamAvgStats, leagueTable: leagueTable };
+  var api = { VERSION: VERSION, baseLeague: baseLeague, EURO_KEYS: EURO_KEYS, isEuropeKey: isEuropeKey, teamKey: teamKey, compMatches: compMatches, norm: norm, leagueKey: leagueKey, competitions: competitions, leagueStats: leagueStats, teamNames: teamNames, findTeam: findTeam, teamForm: teamForm, teamAvgStats: teamAvgStats, leagueTable: leagueTable };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EAL = api;
 })(typeof window !== 'undefined' ? window : globalThis);
