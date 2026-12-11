@@ -5445,7 +5445,12 @@ try {
     paris: 'paris saint-germain', 'paris sg': 'paris saint-germain', psg: 'paris saint-germain', 'paris saint germain': 'paris saint-germain', 'man city': 'manchester city', 'man united': 'manchester united', 'man utd': 'manchester united',
     'newcastle united': 'newcastle', 'tottenham hotspur': 'tottenham', spurs: 'tottenham', 'wolverhampton wanderers': 'wolves', 'ac milan': 'milan', internazionale: 'inter', 'inter milan': 'inter', 'borussia dortmund': 'dortmund',
     'bayer leverkusen': 'leverkusen', 'real sociedad': 'sociedad', 'real betis': 'betis', 'celta vigo': 'celta', 'rayo vallecano': 'vallecano', 'athletic bilbao': 'ath bilbao', 'eintracht francfort': 'ein frankfurt', 'eintracht frankfurt': 'ein frankfurt',
-    'borussia monchengladbach': "m'gladbach", 'nottingham forest': "nott'm forest", 'fc porto': 'porto', 'slavia prague': 'slavia praha', 'bodo/glimt': 'bodo glimt', 'bodo glimt': 'bodo glimt' };
+    'borussia monchengladbach': "m'gladbach", 'nottingham forest': "nott'm forest", 'fc porto': 'porto',
+    seville: 'sevilla', 'fc seville': 'sevilla', hambourg: 'hamburg', 'hambourg sv': 'hamburg', naples: 'napoli', rome: 'roma', 'as rome': 'roma', genes: 'genoa', florence: 'fiorentina', cologne: 'fc koln', koln: 'fc koln', koeln: 'fc koln',
+    mayence: 'mainz', 'mainz 05': 'mainz', breme: 'werder bremen', bremen: 'werder bremen', fribourg: 'freiburg', augsbourg: 'augsburg', wolfsbourg: 'wolfsburg', francfort: 'ein frankfurt', gladbach: "m'gladbach", 'monchengladbach': "m'gladbach",
+    munich: 'bayern munich', bayern: 'bayern munich', majorque: 'mallorca', valence: 'valencia', bilbao: 'ath bilbao', 'athletic club': 'ath bilbao', 'saint-etienne': 'st etienne', 'saint etienne': 'st etienne',
+    'olympique lyonnais': 'lyon', 'olympique de marseille': 'marseille', 'olympique marseille': 'marseille', anvers: 'antwerp', bruges: 'club brugge', gand: 'gent', psv: 'psv eindhoven', sporting: 'sporting cp', braga: 'sp braga',
+    'leeds united': 'leeds', 'west ham united': 'west ham', 'leicester city': 'leicester', 'brighton & hove albion': 'brighton', 'brighton and hove albion': 'brighton', 'newcastle utd': 'newcastle', 'slavia prague': 'slavia praha', 'bodo/glimt': 'bodo glimt', 'bodo glimt': 'bodo glimt' };
   function teamKey(name) { var k = norm(name); return TEAM_EQUIV[k] || k; }
   function ok(m) { return m && m.home && m.away && m.hs != null && m.as != null; }
   function seasonOf(matches, key) { var best = null; matches.forEach(function (m) { if (leagueKey(m.competition) === key && m.season && (!best || m.season > best)) best = m.season; }); return best; }
@@ -5472,11 +5477,18 @@ try {
     var hg = 0, ag = 0, hw = 0, aw = 0, d = 0; rows.forEach(function (m) { hg += m.hs; ag += m.as; if (m.hs > m.as) hw++; else if (m.hs < m.as) aw++; else d++; });
     var n = rows.length; return { avgHomeGoals: hg / n, avgAwayGoals: ag / n, homeWinPct: hw / n, awayWinPct: aw / n, drawPct: d / n, n: n, season: s, source: 'base' };
   }
+  // Un nom par équipe (clé tolérante) : celui de la base football-data s'il existe, sinon le premier rencontré (vos saisies).
+  function canonicalNames(matches) {
+    var byKey = {}, fromBase = {};
+    (matches || []).forEach(function (m) { if (!ok(m)) return; [m.home, m.away].forEach(function (t) { var k = teamKey(t); if (m.source === 'FOOTBALL-DATA') { if (!fromBase[k]) fromBase[k] = t; } else if (!byKey[k]) byKey[k] = t; }); });
+    var out = {}; Object.keys(byKey).forEach(function (k) { out[k] = byKey[k]; }); Object.keys(fromBase).forEach(function (k) { out[k] = fromBase[k]; });
+    return Object.keys(out).map(function (k) { return out[k]; }).sort();
+  }
   function teamNames(matches) { var set = {}; (matches || []).forEach(function (m) { if (ok(m)) { set[m.home] = 1; set[m.away] = 1; } }); return Object.keys(set).sort(); }
   // Retrouve une équipe de la base à partir de ce que vous tapez. Renvoie { name, how } ou { name:null, candidates }.
   function findTeam(matches, query, compKey) {
     var q = norm(query); if (q.length < 2) return { name: null, candidates: [] };
-    var names = teamNames(inComp(matches, compKey)), by = {}; names.forEach(function (n) { by[norm(n)] = n; });
+    var pool = inComp(matches, compKey), names = canonicalNames(pool), by = {}; names.forEach(function (n) { by[norm(n)] = n; });
     if (by[q]) return { name: by[q], how: 'exact' };
     var byKey = {}; names.forEach(function (n) { byKey[teamKey(n)] = n; });
     if (byKey[teamKey(query)]) return { name: byKey[teamKey(query)], how: 'alias' };   // « PSG » = « Paris SG » = « Paris Saint-Germain » selon la source
@@ -8974,8 +8986,19 @@ function lookupFailureMessage(data){
    Championnat : moyennes tirs cadrés / tirs / corners / cartons + classement, calculés sur CE championnat seulement.
    Ligue des Champions / Europa / Conférence : les matchs déjà joués dans la compétition vont dans le bloc « Matchs de la compétition européenne » ;
    les moyennes viennent des matchs de la compétition (si la base en a : sinon les cases restent vides, jamais celles du championnat).
-   Les séries A / B / domicile / extérieur ne sont JAMAIS remplies ici : c'est vous. Une case saisie par vous n'est jamais remplacée ; une case remplie
-   par l'application est mise à jour (ou vidée) quand vous changez de compétition. */
+   Séries (A série, B série, domicile, extérieur) : les 5 derniers matchs TOUTES COMPÉTITIONS CONFONDUES, remplies en même temps. Le remplissage a lieu quand
+   un championnat / une compétition est choisi(e) (et que les équipes sont écrites) : taper un nom d'équipe SANS championnat ne remplit rien (le PSG se remplissait
+   en Ligue 1 même pour un match de Ligue des Champions). Une case ou une série saisie / modifiée par vous n'est jamais remplacée ; ce que l'application a rempli
+   est mis à jour (ou vidé) quand vous changez de compétition. */
+const seriesSig = {};   // contenu des séries tel que l'application l'a rempli : si vous l'avez modifié, on n'y touche plus
+function fillSeries(T, team, ms){
+  const pairs = T==='A' ? [['aSerie',null],['aDom','home']] : [['bSerie',null],['bExt','away']]; let n=0;
+  pairs.forEach(([key,venue])=>{
+    const f=EAL.teamForm(ms,team,5,venue); if(!f.length) return;
+    if(store[key].length===0 || JSON.stringify(store[key])===seriesSig[key]){ store[key].length=0; store[key].push(...f); seriesSig[key]=JSON.stringify(store[key]); renderChips(key); n++; }
+  });
+  return n;
+}
 const euroAuto = {A:false, B:false};   // true = matchs européens remplis par l'application (remplaçables) ; faux dès que vous en ajoutez ou retirez un
 const EURO_LABEL = {championsleague:'Ligue des Champions', europaleague:'Ligue Europa', conferenceleague:'Ligue Conférence'};
 const AUTO_IDS = ['shotsA','shotsAllA','cornersA','cardsA','shotsB','shotsAllB','cornersB','cardsB','rankA','ptsA','rankB','ptsB','totalTeams'];
@@ -9002,6 +9025,7 @@ function fillFromCompetition(comp, which){
     const r=EAL.findTeam(ms,q,comp.key);
     if(!r.name){ say(`« ${q} » : aucun match en ${comp.label} dans la base${r.candidates&&r.candidates.length?' — vouliez-vous dire '+r.candidates.join(', ')+' ?':''}.`,false); result[T]=null; return; }
     const did=[];
+    if(fillSeries(T,r.name,ms)) did.push('séries (5 derniers matchs, domicile / extérieur)');
     if(comp.kind==='europe'){
       const cm=EAL.compMatches(ms,r.name,comp.key).slice(0,8);   // phase de ligue (8 journées) ; les tours suivants se saisissent à la main
       if(euroStore[T].length===0 || euroAuto[T]){
@@ -9023,15 +9047,21 @@ function fillFromCompetition(comp, which){
   return result;
 }
 let __compBusy=false;
-function onCompetitionChosen(){
+function onCompetitionChosen(source){
   const comp=currentCompetition(); if(!comp){ clearAutoFields(); return; }
+  // Vous venez de choisir le type de match vous-même alors que le champ championnat dit « Ligue des Champions » : on respecte votre choix, rien n'est rempli ni basculé.
+  if(comp.kind==='europe' && matchFlags.matchType!=='europe' && source==='matchType') return;
   if(comp.kind==='europe' && matchFlags.matchType!=='europe'){   // « Ligue des Champions » tapé dans le champ championnat : on bascule sur le bloc Europe
     const mt=document.getElementById('matchTypeGe'); mt.value='europe'; mt.dispatchEvent(new Event('change'));
     const code=Object.keys(EAL.EURO_KEYS).find(c=>EAL.EURO_KEYS[c]===comp.key), ec=document.getElementById('euroCompGe'); if(code && ec){ ec.value=code; ec.dispatchEvent(new Event('change')); }
   }
   fillFromCompetition(comp,['A','B']);
 }
-['leagueGe','matchTypeGe','euroCompGe'].forEach(id=>{ const el=document.getElementById(id); if(el) el.addEventListener('change', ()=>setTimeout(()=>{ if(__compBusy) return; __compBusy=true; try{ onCompetitionChosen(); }finally{ __compBusy=false; } },0)); });
+['A','B'].forEach(T=>{ const el=document.getElementById('name'+T); if(el) el.addEventListener('change', ()=>setTimeout(()=>{   // équipe écrite : on remplit seulement si un championnat est déjà choisi
+  const comp=currentCompetition(), st=document.getElementById('autoFillStatus'+T);
+  if(!comp){ if(st){ st.style.color='var(--text-faint)'; st.textContent='Choisissez d\'abord le championnat : les cases se rempliront ensuite.'; } return; }
+  if(__compBusy) return; __compBusy=true; try{ fillFromCompetition(comp,[T]); }finally{ __compBusy=false; } },0)); });
+[['leagueGe','league'],['matchTypeGe','matchType'],['euroCompGe','euroComp']].forEach(([id,src])=>{ const el=document.getElementById(id); if(el) el.addEventListener('change', ()=>setTimeout(()=>{ if(__compBusy) return; __compBusy=true; try{ onCompetitionChosen(src); }finally{ __compBusy=false; } },0)); });
 async function autoFillFootballTeam(which){
   const nameInput = document.getElementById(which==='A'?'nameA':'nameB');
   const teamName = nameInput.value.trim();

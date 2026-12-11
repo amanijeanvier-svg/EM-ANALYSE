@@ -29,7 +29,12 @@
     paris: 'paris saint-germain', 'paris sg': 'paris saint-germain', psg: 'paris saint-germain', 'paris saint germain': 'paris saint-germain', 'man city': 'manchester city', 'man united': 'manchester united', 'man utd': 'manchester united',
     'newcastle united': 'newcastle', 'tottenham hotspur': 'tottenham', spurs: 'tottenham', 'wolverhampton wanderers': 'wolves', 'ac milan': 'milan', internazionale: 'inter', 'inter milan': 'inter', 'borussia dortmund': 'dortmund',
     'bayer leverkusen': 'leverkusen', 'real sociedad': 'sociedad', 'real betis': 'betis', 'celta vigo': 'celta', 'rayo vallecano': 'vallecano', 'athletic bilbao': 'ath bilbao', 'eintracht francfort': 'ein frankfurt', 'eintracht frankfurt': 'ein frankfurt',
-    'borussia monchengladbach': "m'gladbach", 'nottingham forest': "nott'm forest", 'fc porto': 'porto', 'slavia prague': 'slavia praha', 'bodo/glimt': 'bodo glimt', 'bodo glimt': 'bodo glimt' };
+    'borussia monchengladbach': "m'gladbach", 'nottingham forest': "nott'm forest", 'fc porto': 'porto',
+    seville: 'sevilla', 'fc seville': 'sevilla', hambourg: 'hamburg', 'hambourg sv': 'hamburg', naples: 'napoli', rome: 'roma', 'as rome': 'roma', genes: 'genoa', florence: 'fiorentina', cologne: 'fc koln', koln: 'fc koln', koeln: 'fc koln',
+    mayence: 'mainz', 'mainz 05': 'mainz', breme: 'werder bremen', bremen: 'werder bremen', fribourg: 'freiburg', augsbourg: 'augsburg', wolfsbourg: 'wolfsburg', francfort: 'ein frankfurt', gladbach: "m'gladbach", 'monchengladbach': "m'gladbach",
+    munich: 'bayern munich', bayern: 'bayern munich', majorque: 'mallorca', valence: 'valencia', bilbao: 'ath bilbao', 'athletic club': 'ath bilbao', 'saint-etienne': 'st etienne', 'saint etienne': 'st etienne',
+    'olympique lyonnais': 'lyon', 'olympique de marseille': 'marseille', 'olympique marseille': 'marseille', anvers: 'antwerp', bruges: 'club brugge', gand: 'gent', psv: 'psv eindhoven', sporting: 'sporting cp', braga: 'sp braga',
+    'leeds united': 'leeds', 'west ham united': 'west ham', 'leicester city': 'leicester', 'brighton & hove albion': 'brighton', 'brighton and hove albion': 'brighton', 'newcastle utd': 'newcastle', 'slavia prague': 'slavia praha', 'bodo/glimt': 'bodo glimt', 'bodo glimt': 'bodo glimt' };
   function teamKey(name) { var k = norm(name); return TEAM_EQUIV[k] || k; }
   function ok(m) { return m && m.home && m.away && m.hs != null && m.as != null; }
   function seasonOf(matches, key) { var best = null; matches.forEach(function (m) { if (leagueKey(m.competition) === key && m.season && (!best || m.season > best)) best = m.season; }); return best; }
@@ -56,11 +61,18 @@
     var hg = 0, ag = 0, hw = 0, aw = 0, d = 0; rows.forEach(function (m) { hg += m.hs; ag += m.as; if (m.hs > m.as) hw++; else if (m.hs < m.as) aw++; else d++; });
     var n = rows.length; return { avgHomeGoals: hg / n, avgAwayGoals: ag / n, homeWinPct: hw / n, awayWinPct: aw / n, drawPct: d / n, n: n, season: s, source: 'base' };
   }
+  // Un nom par équipe (clé tolérante) : celui de la base football-data s'il existe, sinon le premier rencontré (vos saisies).
+  function canonicalNames(matches) {
+    var byKey = {}, fromBase = {};
+    (matches || []).forEach(function (m) { if (!ok(m)) return; [m.home, m.away].forEach(function (t) { var k = teamKey(t); if (m.source === 'FOOTBALL-DATA') { if (!fromBase[k]) fromBase[k] = t; } else if (!byKey[k]) byKey[k] = t; }); });
+    var out = {}; Object.keys(byKey).forEach(function (k) { out[k] = byKey[k]; }); Object.keys(fromBase).forEach(function (k) { out[k] = fromBase[k]; });
+    return Object.keys(out).map(function (k) { return out[k]; }).sort();
+  }
   function teamNames(matches) { var set = {}; (matches || []).forEach(function (m) { if (ok(m)) { set[m.home] = 1; set[m.away] = 1; } }); return Object.keys(set).sort(); }
   // Retrouve une équipe de la base à partir de ce que vous tapez. Renvoie { name, how } ou { name:null, candidates }.
   function findTeam(matches, query, compKey) {
     var q = norm(query); if (q.length < 2) return { name: null, candidates: [] };
-    var names = teamNames(inComp(matches, compKey)), by = {}; names.forEach(function (n) { by[norm(n)] = n; });
+    var pool = inComp(matches, compKey), names = canonicalNames(pool), by = {}; names.forEach(function (n) { by[norm(n)] = n; });
     if (by[q]) return { name: by[q], how: 'exact' };
     var byKey = {}; names.forEach(function (n) { byKey[teamKey(n)] = n; });
     if (byKey[teamKey(query)]) return { name: byKey[teamKey(query)], how: 'alias' };   // « PSG » = « Paris SG » = « Paris Saint-Germain » selon la source
