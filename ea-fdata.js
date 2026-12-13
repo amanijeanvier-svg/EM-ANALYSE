@@ -19,6 +19,7 @@
     "M'gladbach": 'Borussia Mönchengladbach', 'Dortmund': 'Borussia Dortmund', 'Leverkusen': 'Bayer Leverkusen', 'Ein Frankfurt': 'Eintracht Francfort', 'Paris SG': 'Paris Saint-Germain' };
 
   function seasonCode(d) { d = d || new Date(); var y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, a = m >= 7 ? y : y - 1; return String(a).slice(2) + String(a + 1).slice(2); }
+  function prevSeasonCode(code) { var a = +code.slice(0, 2) - 1, b = +code.slice(2) - 1; return String(a).padStart(2, '0') + String(b).padStart(2, '0'); }
   function seasonLabel(code) { return '20' + code.slice(0, 2) + '/' + code.slice(2); }
   function url(code, div) { return 'https://www.football-data.co.uk/mmz4281/' + code + '/' + div + '.csv'; }
 
@@ -96,7 +97,7 @@
     });
     return out;
   }
-  var api = { EURO_COMPS: EURO_COMPS, parseEuroText: parseEuroText, VERSION: VERSION, DIVS: DIVS, ALIASES: ALIASES, seasonCode: seasonCode, seasonLabel: seasonLabel, url: url, csv: csv, isFdata: isFdata, isoDate: isoDate, parse: parse };
+  var api = { prevSeasonCode: prevSeasonCode, EURO_COMPS: EURO_COMPS, parseEuroText: parseEuroText, VERSION: VERSION, DIVS: DIVS, ALIASES: ALIASES, seasonCode: seasonCode, seasonLabel: seasonLabel, url: url, csv: csv, isFdata: isFdata, isoDate: isoDate, parse: parse };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EAFD = api;
 })(typeof window !== 'undefined' ? window : globalThis);
