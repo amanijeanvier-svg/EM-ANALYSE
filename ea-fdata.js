@@ -51,7 +51,7 @@
   // opts : { div, season ('2627') }. Renvoie { rows, skipped, total, issues }.
   function parse(text, opts) {
     opts = opts || {};
-    var T = csv(text), out = { rows: [], skipped: 0, total: 0, issues: [] };
+    var T = csv(text), out = { rows: [], skipped: 0, total: 0, fixed: 0, issues: [] };
     if (T.length < 2) { out.issues.push('fichier vide'); return out; }
     var H = {}; T[0].forEach(function (h, i) { H[String(h).replace(/^\uFEFF/, '').trim()] = i; });
     ['HomeTeam', 'AwayTeam', 'FTHG', 'FTAG', 'Date'].forEach(function (k) { if (H[k] == null) out.issues.push('colonne absente : ' + k); });
@@ -65,6 +65,8 @@
         date: d, home: h, away: a, hs: hs, as: as, source: 'FOOTBALL-DATA',
         shots_h: n(get(r, 'HS')), shots_a: n(get(r, 'AS')), sot_h: n(get(r, 'HST')), sot_a: n(get(r, 'AST')), corners_h: n(get(r, 'HC')), corners_a: n(get(r, 'AC')),
         fouls_h: n(get(r, 'HF')), fouls_a: n(get(r, 'AF')), cards_h: sum(n(get(r, 'HY')), n(get(r, 'HR'))), cards_a: sum(n(get(r, 'AY')), n(get(r, 'AR'))) };
+      // Tirs cadrés > tirs : erreur de saisie de la source. Le score est bon : on garde le match et on retire seulement les tirs / tirs cadrés de cette équipe (UNKNOWN), au lieu de perdre tout le match.
+      ['h', 'a'].forEach(function (sd) { var sh = rec['shots_' + sd], so = rec['sot_' + sd]; if (sh != null && so != null && so > sh) { delete rec['shots_' + sd]; delete rec['sot_' + sd]; out.fixed++; } });
       Object.keys(rec).forEach(function (k) { if (rec[k] == null) delete rec[k]; });   // pas de null : une stat absente reste UNKNOWN
       out.rows.push(rec);
     });

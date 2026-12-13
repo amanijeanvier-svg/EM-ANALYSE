@@ -69,6 +69,13 @@
     var out = {}; Object.keys(byKey).forEach(function (k) { out[k] = byKey[k]; }); Object.keys(fromBase).forEach(function (k) { out[k] = fromBase[k]; });
     return Object.keys(out).map(function (k) { return out[k]; }).sort();
   }
+  // Noms proposés à la saisie : équipes de la base (football-data / résultats européens collés) ; vos propres noms seulement s'ils reviennent dans 3 matchs au moins
+  // (une faute de frappe isolée n'est pas proposée). Un seul nom par équipe (« Séville » et « Sevilla » = une ligne).
+  function suggestNames(matches) {
+    var cnt = {}, base = {}, mine = {};
+    (matches || []).forEach(function (m) { if (!ok(m)) return; [m.home, m.away].forEach(function (t) { var k = teamKey(t); cnt[k] = (cnt[k] || 0) + 1; if (m.source === 'FOOTBALL-DATA' || m.source === 'UEFA-PASTE') { if (!base[k]) base[k] = t; } else if (!mine[k]) mine[k] = t; }); });
+    return Object.keys(cnt).filter(function (k) { return base[k] || cnt[k] >= 3; }).map(function (k) { return base[k] || mine[k]; }).sort();
+  }
   function teamNames(matches) { var set = {}; (matches || []).forEach(function (m) { if (ok(m)) { set[m.home] = 1; set[m.away] = 1; } }); return Object.keys(set).sort(); }
   // Retrouve une équipe de la base à partir de ce que vous tapez. Renvoie { name, how } ou { name:null, candidates }.
   function findTeam(matches, query, compKey) {
@@ -165,7 +172,7 @@
     var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (x, y) { return y.p - x.p || y.gd - x.gd || y.gf - x.gf; }), i = L.findIndex(function (x) { return teamKey(x.t) === teamKey(team); });
     return i < 0 ? null : { rank: i + 1, points: L[i].p, totalTeams: L.length, played: L[i].n, competition: B.rows[0].competition, season: B.season };
   }
-  var api = { VERSION: VERSION, h2h: h2h, baseLeague: baseLeague, EURO_KEYS: EURO_KEYS, isEuropeKey: isEuropeKey, teamKey: teamKey, compMatches: compMatches, norm: norm, leagueKey: leagueKey, competitions: competitions, leagueStats: leagueStats, teamNames: teamNames, findTeam: findTeam, teamForm: teamForm, teamAvgStats: teamAvgStats, leagueTable: leagueTable };
+  var api = { VERSION: VERSION, suggestNames: suggestNames, canonicalNames: canonicalNames, h2h: h2h, baseLeague: baseLeague, EURO_KEYS: EURO_KEYS, isEuropeKey: isEuropeKey, teamKey: teamKey, compMatches: compMatches, norm: norm, leagueKey: leagueKey, competitions: competitions, leagueStats: leagueStats, teamNames: teamNames, findTeam: findTeam, teamForm: teamForm, teamAvgStats: teamAvgStats, leagueTable: leagueTable };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EAL = api;
 })(typeof window !== 'undefined' ? window : globalThis);

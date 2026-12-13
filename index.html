@@ -3186,7 +3186,7 @@ try {
     var h = '<div class="pro-card"><h3>📊 EA DATABASE ' + (m.state === 'READY' ? '🟢 READY' : '⚪ VIDE') + '</h3>' + kv('Version', esc(m.name)) + kv('Dernière mise à jour', esc(m.lastUpdate ? m.lastUpdate.slice(0, 10) : '—')) + kv('Dernier match traité', esc(m.lastProcessed || '—')) + kv('Matchs · équipes · compétitions', m.matches + ' · ' + m.teams + ' · ' + m.competitions) + (m.quarantined ? kv('⚠️ Quarantaine (anomalies)', m.quarantined) : '')
       + '<p class="pro-dim">Source : ' + esc(D.provider.name) + ' · fonctionne hors connexion.</p><button class="pro-btn" onclick="EA.dbui.rebuild()">Reconstruire depuis l\'historique</button> <button class="pro-btn" onclick="EA.dbui.fullRebuild()">FULL REBUILD (réparation)</button></div>';
     h += '<div class="pro-card"><h3>🌍 Base de saison (16 championnats)</h3><p class="pro-dim">Résultats et statistiques (tirs, tirs cadrés, corners, fautes, cartons) depuis le début de la saison. Source : football-data.co.uk. Possession et xG : non disponibles dans cette source (restent UNKNOWN). Coupes d\'Europe : non couvertes.</p><button class="pro-btn" onclick="EA.dbui.loadBase()">🔄 Charger / mettre à jour la base de saison</button>' + (S.baseMsg ? '<p class="pro-dim" style="color:' + (S.baseMsg.ok ? 'var(--teal,#6EE7B7)' : 'var(--gold,#f2c14e)') + '">' + esc(S.baseMsg.t) + '</p>' : '') + '</div>';
-    h += '<div class="pro-card"><h3>🩺 Diagnostic d\'une équipe</h3><p class="pro-dim">Écrivez une équipe (et si vous voulez un championnat) : l\'application dit comment elle la reconnaît, combien de matchs elle a en base et si le classement peut être rempli.</p><input id="edbDiagTeam" placeholder="Équipe (ex. Séville)" style="width:100%;margin:6px 0;padding:9px;border-radius:8px;background:var(--panel2,#0d0f16);color:var(--text,#eee);border:1px solid var(--line,#333)"><input id="edbDiagLeague" placeholder="Championnat (optionnel, ex. La Liga)" style="width:100%;margin:0 0 6px;padding:9px;border-radius:8px;background:var(--panel2,#0d0f16);color:var(--text,#eee);border:1px solid var(--line,#333)"><button class="pro-btn" onclick="EA.dbui.diag()">🩺 Diagnostiquer</button>' + (S.diagMsg ? S.diagMsg.map(function (l) { return '<p class="pro-dim">' + esc(l) + '</p>'; }).join('') : '') + '</div>';
+    h += '<div class="pro-card"><h3>🩺 Diagnostic d\'une équipe</h3><p class="pro-dim">Écrivez une équipe (et si vous voulez un championnat) : l\'application dit comment elle la reconnaît, combien de matchs elle a en base et si le classement peut être rempli.</p><input id="edbDiagTeam" placeholder="Équipe (ex. Séville)" style="width:100%;margin:6px 0;padding:9px;border-radius:8px;background:var(--panel2,#0d0f16);color:var(--text,#eee);border:1px solid var(--line,#333)"><input id="edbDiagLeague" placeholder="Championnat (optionnel, ex. La Liga)" style="width:100%;margin:0 0 6px;padding:9px;border-radius:8px;background:var(--panel2,#0d0f16);color:var(--text,#eee);border:1px solid var(--line,#333)"><button class="pro-btn" onclick="EA.dbui.diag()">🩺 Diagnostiquer</button> <button class="pro-btn" onclick="EA.dbui.showQuarantine()">⚠️ Voir les anomalies en quarantaine</button>' + (S.diagMsg ? S.diagMsg.map(function (l) { return '<p class="pro-dim">' + esc(l) + '</p>'; }).join('') : '') + '</div>';
     h += '<div class="pro-card"><h3>🏆 Résultats européens (coller)</h3><p class="pro-dim">Ligue des Champions, Europa, Conférence : copiez les résultats depuis UEFA.com (lignes du type « 08/09/2026 Club Brugge 2-3 Aston Villa ») et collez-les ici. Seuls les <b>scores</b> sont ajoutés : ces pages ne donnent ni tirs ni corners par match.</p><select id="edbEuroComp" style="width:100%;margin:6px 0;padding:9px;border-radius:8px;background:var(--panel2,#0d0f16);color:var(--text,#eee);border:1px solid var(--line,#333)"><option value="ldc">Ligue des Champions</option><option value="uel">Ligue Europa</option><option value="uecl">Ligue Conférence</option></select><textarea id="edbEuroTxt" rows="6" placeholder="Collez ici les résultats…" style="width:100%;padding:9px;border-radius:8px;background:var(--panel2,#0d0f16);color:var(--text,#eee);border:1px solid var(--line,#333);font-size:12px"></textarea><button class="pro-btn" onclick="EA.dbui.importEuro()">➕ Ajouter ces résultats</button>' + (S.euroMsg ? '<p class="pro-dim" style="color:' + (S.euroMsg.ok ? 'var(--teal,#6EE7B7)' : 'var(--gold,#f2c14e)') + '">' + esc(S.euroMsg.t) + '</p>' : '') + '</div>';
     h += '<div class="pro-card"><h3>Importer des matchs (CSV ou sauvegarde JSON)</h3><textarea class="pro-in" id="edbCsv" rows="3" placeholder="date;domicile;extérieur;compétition;saison;hs;as;corners_h;corners_a;sot_h;sot_a">' + esc(S.csv) + '</textarea><button class="pro-btn" onclick="EA.dbui.importCsv()">Importer</button> <label class="pro-btn" style="display:inline-block;cursor:pointer">📂 Choisir le fichier .json / .csv<input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" multiple style="display:none" onchange="EA.dbui.importFile(this)"></label><p class="pro-dim">Colonnes facultatives : shots_h/a, sot_h/a, corners_h/a, cards_h/a, xg_h/a… Une cellule vide reste UNKNOWN.</p></div>';
     if (S.log) h += '<div class="pro-card"><h3>INITIALISATION DATABASE</h3><p>' + '█'.repeat(S.log.steps.length > 10 ? 10 : S.log.steps.length) + '░'.repeat(10 - Math.min(10, S.log.steps.length)) + ' ' + Math.min(100, Math.round(S.log.steps.length / 11 * 100)) + ' %</p><p>' + (S.log.error ? '⚠️ ' + esc(S.log.error) + (S.log.restored ? ' → RESTORE PREVIOUS STATE (base précédente conservée)' : '') : S.log.ready ? '━━━━━━━━━━━━<br>🟢 EA DATABASE READY<br>━━━━━━━━━━━━' : '⚪ aucune donnée') + '</p>' + S.log.steps.map(function (x) { return kv('✓ ' + x.step, esc(x.detail)); }).join('') + '</div>';
@@ -3260,6 +3260,13 @@ try {
     var av = EAL.teamAvgStats(ms, r.name, 10, key); L.push('Moyennes (10 derniers' + (key ? ' en ' + lg : '') + ') : tirs cadrés ' + (av.sot == null ? '—' : av.sot.toFixed(1)) + ' · tirs ' + (av.shots == null ? '—' : av.shots.toFixed(1)) + ' · corners ' + (av.corners == null ? '—' : av.corners.toFixed(1)) + ' · cartons ' + (av.cards == null ? '—' : av.cards.toFixed(1)) + '.');
     S.diagMsg = L; render();
   }
+  function showQuarantine() {
+    var q = st().quarantine(), L = [];
+    if (!q.length) { S.diagMsg = ['Aucune anomalie en quarantaine.']; render(); return; }
+    L.push(q.length + ' ligne(s) refusée(s) : leurs scores ne sont PAS dans la base. Détail des 20 plus récentes :');
+    q.slice(-20).reverse().forEach(function (x) { var r = x.raw || {}; L.push((r.date || '?') + ' · ' + (r.home || '?') + ' – ' + (r.away || '?') + (r.competition ? ' (' + r.competition + ')' : '') + ' · ' + (r.source || 'MANUAL') + ' → ' + (x.issues || []).filter(function (i) { return i.sev === 'error'; }).map(function (i) { return i.code; }).join(', ')); });
+    S.diagMsg = L; render();
+  }
   function importEuro() {
     var txt = (document.getElementById('edbEuroTxt') || {}).value || '', comp = (document.getElementById('edbEuroComp') || {}).value || 'ldc';
     var p = EAFD.parseEuroText(txt, { comp: comp });
@@ -3268,7 +3275,7 @@ try {
     try { refreshLeagueDatalist('football', 'leagueListGe'); refreshTeamDatalist('football', 'teamListGe'); } catch (e) { }
     S.euroMsg = { ok: true, t: p.rows.length + ' résultats lus (' + EAFD.EURO_COMPS[comp] + ') — ' + res.result.added + ' ajoutés' + (p.upcoming ? ', ' + p.upcoming + ' matchs à venir ignorés' : '') + (p.skipped ? ', ' + p.skipped + ' lignes sans date ignorées' : '') + '. Sans tirs ni corners.' }; render();
   }
-  function baseDue() { var t = 0; try { t = +localStorage.getItem('ea_base_loaded_at') || 0; } catch (e) { } return !t || Date.now() - t > 6 * 864e5; }   // jamais chargée (ou données effacées) ou vieille de plus de 6 jours
+  function baseDue() { var t = 0; try { t = +localStorage.getItem('ea_base_loaded_at') || 0; } catch (e) { } return !t || Date.now() - t > 12 * 36e5; }   // jamais chargée (ou données effacées) ou vieille de plus de 12 h
   function mount() {
     if (document.getElementById('view-edb')) return;
     var tabs = document.querySelector('.tab[data-tab="pro"]'), v = document.querySelector('.view'); if (!tabs || !v) return;
@@ -3283,7 +3290,7 @@ try {
   function analyze() { var v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }; S.inp = { home: v('edbH'), away: v('edbA'), market: v('edbM') || 'over:2.5', p: v('edbP'), odds: v('edbO'), oo: v('edbOO') };
     var num = function (x) { var n = parseFloat(String(x).replace(',', '.')); return isFinite(n) ? n : null; }, P = num(S.inp.p);
     S.analysis = EA.dbintel.analyze(st(), { sport: S.sport || 'football', competition: S.comp || undefined, home: S.inp.home, away: S.inp.away, market: S.inp.market, modelP: P == null ? null : P / 100, odds: num(S.inp.odds), oddsOther: S.inp.oo.split(/[;,\s]+/).map(num).filter(function (x) { return x != null; }) }); st().log('MODEL', 'Analyse ' + S.inp.home + ' – ' + S.inp.away + ' · ' + S.inp.market + ' → ' + S.analysis.decision); st().saveNow(); render(); }
-  EA.dbui = { h: { esc: esc, kv: kv, card: card, pct: pct, a2: a2, prov: prov, pager: pager, S: S, st: st, render: render, proRecs: proRecs, filt: filt, rowsR: rowsR }, fullRebuild: fullRebuild, loadBase: loadBase, importEuro: importEuro, diag: diag, extra: {}, extraSecs: [], setSection: function (x) { S.sec = x; S.page = 0; render(); }, analyze: analyze, sources: sources, rebuild: rebuild, importCsv: importCsv, importText: importText, importFile: importFile, render: render, store: st };
+  EA.dbui = { h: { esc: esc, kv: kv, card: card, pct: pct, a2: a2, prov: prov, pager: pager, S: S, st: st, render: render, proRecs: proRecs, filt: filt, rowsR: rowsR }, fullRebuild: fullRebuild, loadBase: loadBase, importEuro: importEuro, diag: diag, showQuarantine: showQuarantine, extra: {}, extraSecs: [], setSection: function (x) { S.sec = x; S.page = 0; render(); }, analyze: analyze, sources: sources, rebuild: rebuild, importCsv: importCsv, importText: importText, importFile: importFile, render: render, store: st };
   function injectStyle() { if (document.getElementById('edbStyle')) return; var s = document.createElement('style'); s.id = 'edbStyle'; s.textContent = '#edbRoot{max-width:100%;overflow-x:hidden}#edbRoot .pro-kv span{overflow-wrap:anywhere}#edbRoot .pro-btn{min-height:40px}#edbRoot .pro-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}#edbRoot details{margin:6px 0}#edbRoot summary{cursor:pointer;padding:6px 0;overflow-wrap:anywhere}#edbRoot textarea.pro-in{min-height:84px}'; try { (document.head || document.documentElement).appendChild(s); } catch (e) { } }
   function autoSync() { try { var src = sources(), rows = src.reduce(function (a, x) { return a.concat(x.rows); }, []); if (!rows.length) return; if (st().meta().state !== 'READY') st().initialize(src); else st().upsert(rows); } catch (e) { try { st().log('ERROR', 'Mise à jour automatique : ' + e.message); st().saveNow(); } catch (e2) { } } }
   function boot() { injectStyle(); setTimeout(autoSync, 1500); setTimeout(autoSync, 6000); setTimeout(function () { if (baseDue()) loadBase(true); }, 3500); }   // base de saison rechargée toute seule si absente (données effacées) ou ancienne
@@ -5378,7 +5385,7 @@ try {
   // opts : { div, season ('2627') }. Renvoie { rows, skipped, total, issues }.
   function parse(text, opts) {
     opts = opts || {};
-    var T = csv(text), out = { rows: [], skipped: 0, total: 0, issues: [] };
+    var T = csv(text), out = { rows: [], skipped: 0, total: 0, fixed: 0, issues: [] };
     if (T.length < 2) { out.issues.push('fichier vide'); return out; }
     var H = {}; T[0].forEach(function (h, i) { H[String(h).replace(/^\uFEFF/, '').trim()] = i; });
     ['HomeTeam', 'AwayTeam', 'FTHG', 'FTAG', 'Date'].forEach(function (k) { if (H[k] == null) out.issues.push('colonne absente : ' + k); });
@@ -5392,6 +5399,8 @@ try {
         date: d, home: h, away: a, hs: hs, as: as, source: 'FOOTBALL-DATA',
         shots_h: n(get(r, 'HS')), shots_a: n(get(r, 'AS')), sot_h: n(get(r, 'HST')), sot_a: n(get(r, 'AST')), corners_h: n(get(r, 'HC')), corners_a: n(get(r, 'AC')),
         fouls_h: n(get(r, 'HF')), fouls_a: n(get(r, 'AF')), cards_h: sum(n(get(r, 'HY')), n(get(r, 'HR'))), cards_a: sum(n(get(r, 'AY')), n(get(r, 'AR'))) };
+      // Tirs cadrés > tirs : erreur de saisie de la source. Le score est bon : on garde le match et on retire seulement les tirs / tirs cadrés de cette équipe (UNKNOWN), au lieu de perdre tout le match.
+      ['h', 'a'].forEach(function (sd) { var sh = rec['shots_' + sd], so = rec['sot_' + sd]; if (sh != null && so != null && so > sh) { delete rec['shots_' + sd]; delete rec['sot_' + sd]; out.fixed++; } });
       Object.keys(rec).forEach(function (k) { if (rec[k] == null) delete rec[k]; });   // pas de null : une stat absente reste UNKNOWN
       out.rows.push(rec);
     });
@@ -5501,6 +5510,13 @@ try {
     var out = {}; Object.keys(byKey).forEach(function (k) { out[k] = byKey[k]; }); Object.keys(fromBase).forEach(function (k) { out[k] = fromBase[k]; });
     return Object.keys(out).map(function (k) { return out[k]; }).sort();
   }
+  // Noms proposés à la saisie : équipes de la base (football-data / résultats européens collés) ; vos propres noms seulement s'ils reviennent dans 3 matchs au moins
+  // (une faute de frappe isolée n'est pas proposée). Un seul nom par équipe (« Séville » et « Sevilla » = une ligne).
+  function suggestNames(matches) {
+    var cnt = {}, base = {}, mine = {};
+    (matches || []).forEach(function (m) { if (!ok(m)) return; [m.home, m.away].forEach(function (t) { var k = teamKey(t); cnt[k] = (cnt[k] || 0) + 1; if (m.source === 'FOOTBALL-DATA' || m.source === 'UEFA-PASTE') { if (!base[k]) base[k] = t; } else if (!mine[k]) mine[k] = t; }); });
+    return Object.keys(cnt).filter(function (k) { return base[k] || cnt[k] >= 3; }).map(function (k) { return base[k] || mine[k]; }).sort();
+  }
   function teamNames(matches) { var set = {}; (matches || []).forEach(function (m) { if (ok(m)) { set[m.home] = 1; set[m.away] = 1; } }); return Object.keys(set).sort(); }
   // Retrouve une équipe de la base à partir de ce que vous tapez. Renvoie { name, how } ou { name:null, candidates }.
   function findTeam(matches, query, compKey) {
@@ -5597,7 +5613,7 @@ try {
     var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (x, y) { return y.p - x.p || y.gd - x.gd || y.gf - x.gf; }), i = L.findIndex(function (x) { return teamKey(x.t) === teamKey(team); });
     return i < 0 ? null : { rank: i + 1, points: L[i].p, totalTeams: L.length, played: L[i].n, competition: B.rows[0].competition, season: B.season };
   }
-  var api = { VERSION: VERSION, h2h: h2h, baseLeague: baseLeague, EURO_KEYS: EURO_KEYS, isEuropeKey: isEuropeKey, teamKey: teamKey, compMatches: compMatches, norm: norm, leagueKey: leagueKey, competitions: competitions, leagueStats: leagueStats, teamNames: teamNames, findTeam: findTeam, teamForm: teamForm, teamAvgStats: teamAvgStats, leagueTable: leagueTable };
+  var api = { VERSION: VERSION, suggestNames: suggestNames, canonicalNames: canonicalNames, h2h: h2h, baseLeague: baseLeague, EURO_KEYS: EURO_KEYS, isEuropeKey: isEuropeKey, teamKey: teamKey, compMatches: compMatches, norm: norm, leagueKey: leagueKey, competitions: competitions, leagueStats: leagueStats, teamNames: teamNames, findTeam: findTeam, teamForm: teamForm, teamAvgStats: teamAvgStats, leagueTable: leagueTable };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EAL = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -7480,7 +7496,7 @@ function betStatusFromRecord(rec, bet){
 // reconstruise entièrement à chaque affichage (ce qui changeait les paris
 // choisis dès qu'un match était ajouté/retiré de DB[sport]), et évite que
 // des matchs d'un jour précédent — encore présents dans DB[sport] à cause
-// des 48h de TTL — viennent alimenter le combiné du jour en cours. Une fois
+// des 24h de TTL — viennent alimenter le combiné du jour en cours. Une fois
 // une jambe enregistrée pour aujourd'hui, elle reste jusqu'au changement de
 // jour ; seul son statut (hit/miss/pending) est rafraîchi en direct. --
 const PRIVATE_COMBO_STATE_KEY = 'ea_private_combo_state';
@@ -7565,7 +7581,7 @@ function buildPrivateCombos(sport){
     let legs = (state.legsByRisk[riskLevel] || []).map(l=>{
       const fresh0 = latest[l.nameA+'|'+l.nameB];
       const rec = fresh0 || byId[l.matchKey];
-      if(!rec) return l; // match hors de la fenêtre des 48 h : on garde la jambe telle quelle
+      if(!rec) return l; // match hors de la fenêtre des 24 h : on garde la jambe telle quelle
       const newer = !!(fresh0 && fresh0.id !== l.matchKey);
       const pool = pools[rec.id] || poolOf(rec);
       const k = (l.eval && window.EAM) ? EAM.evKey(l.eval) : null;
@@ -8247,7 +8263,7 @@ function refreshTeamDatalist(sport, datalistId){
       if(rec.displayName) names.add(rec.displayName);
     }
   });
-  if(sport==='football' && window.EAL){ try{ EAL.teamNames(eaDbMatches()).forEach(n=>names.add(n)); }catch(e){} }   // équipes de la base de saison
+  if(sport==='football' && window.EAL){ try{ EAL.suggestNames(eaDbMatches()).forEach(n=>names.add(n)); }catch(e){} }   // équipes de la base de saison (un nom par équipe, sans fautes isolées)
   el.innerHTML = [...names].sort((a,b)=>a.localeCompare(b)).map(n=>`<option value="${n}"></option>`).join('');
 }
 /* BASE DE SAISON (EA DATABASE) -> analyse : matchs de la base, listes de championnats / équipes, moyennes de la saison en cours, remplissage des séries. */
@@ -8279,11 +8295,11 @@ async function refreshLeagueDatalist(sport, datalistId){
 
 /* ================================================================
    5. STOCKAGE — Histoire : chaque analyse expire individuellement,
-   48h après sa création (et non plus par purge globale), pour laisser
+   24h après sa création (et non plus par purge globale), pour laisser
    une bonne marge de temps pour noter le résultat réel du match.
 ================================================================= */
 const STORE_KEY = 'ea_v3_store';
-const RECORD_TTL_MS = 48*60*60*1000; // durée de vie individuelle d'une analyse (48 h ; 24 h avant)
+const RECORD_TTL_MS = 24*60*60*1000; // durée de vie individuelle d'une analyse (24 h)
 function freshDB(){ return {football:[], basketball:[]}; }
 let DB = freshDB();
 function purgeExpiredRecords(){
@@ -8570,7 +8586,7 @@ function applyMarketRecalibration(sport, bets, league){
 }
 
 /* ================================================================
-   5ter. JOURNAL QUOTIDIEN — archive permanente (au-delà des 48h de
+   5ter. JOURNAL QUOTIDIEN — archive permanente (au-delà des 24h de
    l'Histoire) des paris vérifiés et des scores exacts trouvés, classée
    par jour, dans l'esprit "Historique des astuces" d'apps comme BetOnAir.
 ================================================================= */
@@ -8850,7 +8866,7 @@ function maybePromptPlayStoreRating(evaluations){
    bilan vérifié permanent) en fichier JSON téléchargeable. Seul moyen
    de ne pas tout perdre si le cache du navigateur est vidé.
 ================================================================= */
-/* Compte à rebours avant l'expiration du plus proche pari (chaque pari a son propre TTL de 48h) */
+/* Compte à rebours avant l'expiration du plus proche pari (chaque pari a son propre TTL de 24h) */
 function msUntilReset(){
   const now = Date.now();
   let soonest = null;
@@ -12629,7 +12645,7 @@ async function renderHistorySettingsCards(){
         <div id="importStatusMsg" style="font-family:'IBM Plex Mono',monospace; font-size:9px; color:var(--text-faint); margin-top:6px;"></div>
         <div id="backupInfoMsg" style="font-size:11.5px; margin-top:8px;"></div>
         <div style="font-size:11px; color:var(--text-dim); margin-top:6px; line-height:1.45;">⚠️ Pour libérer de la place sur le téléphone : dans Chrome, cochez seulement <b>« Images et fichiers en cache »</b>. Ne cochez <b>pas</b> « Cookies et données de sites » : c'est ce qui efface vos matchs. « Envoyer » met une copie en dehors du navigateur.</div>
-        <div style="font-size:10.5px; color:var(--text-faint); margin-top:6px;">Version de l'application : v54 (12 déc. 2026)</div>
+        <div style="font-size:10.5px; color:var(--text-faint); margin-top:6px;">Version de l'application : v56 (13 déc. 2026)</div>
       </div>
     </div>`;
 
