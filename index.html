@@ -2531,7 +2531,8 @@ try {
   var CFG = { levels: [{ min: 300, label: 'STRONG' }, { min: 100, label: 'GOOD' }, { min: 30, label: 'MODERATE' }, { min: 10, label: 'LOW' }, { min: 0, label: 'VERY LOW' }],
     priorN: 20, modelWeight: 1.0, minSignalN: 5, conflictSpread: 0.15,
     goalLines: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5], cornerLines: [6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5], sotLines: [2.5, 3.5, 4.5, 5.5, 6.5], shotLines: [20.5, 22.5, 24.5, 26.5], cardLines: [2.5, 3.5, 4.5, 5.5, 6.5], ptLines: [150.5, 160.5, 170.5, 180.5, 190.5, 200.5, 210.5, 220.5, 230.5], windows: [3, 5, 8, 10, 15] };
-  function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  var NC = Object.create(null), NCN = 0;   // mémoire de norm() : les mêmes noms d'équipes reviennent sans cesse
+    function norm(s) { var k = s == null ? '' : String(s), c = NC[k]; if (c !== undefined) return c; c = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); if (NCN > 30000) { NC = Object.create(null); NCN = 0; } NC[k] = c; NCN++; return c; }
   function num(v) { if (v === null || v === undefined || v === '') return null; var x = Number(v); return isFinite(x) ? x : null; }
   function level(n, cfg) { var L = ((cfg || CFG).levels).slice().sort(function (a, b) { return b.min - a.min; }); for (var i = 0; i < L.length; i++) if (n >= L[i].min) return L[i].label; return 'VERY LOW'; }
   function seasonOf(d) { var y = +d.slice(0, 4), m = +d.slice(5, 7); return m >= 8 ? y + '/' + String((y + 1) % 100).padStart(2, '0') : (y - 1) + '/' + String(y % 100).padStart(2, '0'); }
@@ -2690,31 +2691,58 @@ try {
   // ---------- store ----------
   function createStore(storage) {
     var st = null, cache = {};
-    function load() { if (st) return st; try { st = JSON.parse(storage.getItem(KEY)); } catch (e) { st = null; } if (!st || !st.matches) st = { meta: { schema: 1, version: 1, state: 'EMPTY', lastUpdate: null, lastProcessed: null }, matches: {}, quarantine: [], duplicates: [], journal: [], decisions: [], decisionResults: {}, versions: [] }; if (!st.duplicates) st.duplicates = []; if (!st.journal) st.journal = []; if (!st.decisions) st.decisions = []; if (!st.decisionResults) st.decisionResults = {}; if (!st.versions) st.versions = []; return st; }
+    function load() { if (st) return st; try { st = JSON.parse(storage.getItem(KEY)); } catch (e) { st = null; } if (!st || !st.matches) st = { meta: { schema: 1, version: 1, state: 'EMPTY', lastUpdate: null, lastProcessed: null }, matches: {}, quarantine: [], duplicates: [], journal: [], decisions: [], decisionResults: {}, versions: [] }; if (!st.quarantine) st.quarantine = []; if (!st.duplicates) st.duplicates = []; if (!st.journal) st.journal = []; st.quarantine = dedupeList(st.quarantine, function (x) { return qkey(x.raw); }, 300); st.duplicates = dedupeList(st.duplicates, function (x) { return x.existing + '>' + x.candidate; }, 300); if (!st.decisions) st.decisions = []; if (!st.decisionResults) st.decisionResults = {}; if (!st.versions) st.versions = []; return st; }
+    function qkey(r) { r = r || {}; return (r.date || '') + '|' + norm(r.home) + '|' + norm(r.away) + '|' + norm(r.competition) + '|' + (r.source || ''); }
+    function dedupeList(arr, keyFn, cap) { var seen = Object.create(null), out = []; for (var i = 0; i < arr.length; i++) { var k = keyFn(arr[i]); if (!seen[k]) { seen[k] = 1; out.push(arr[i]); } } return out.slice(-cap); }
     function log(type, msg, now) { var s = load(); s.journal.push({ t: new Date(now || Date.now()).toISOString(), type: type, msg: msg }); if (s.journal.length > 200) s.journal = s.journal.slice(-200); }
-    function save() { try { storage.setItem(KEY, JSON.stringify(st)); return true; } catch (e) { return false; } }
+    // Le navigateur n'accepte qu'environ 5 millions de caractères par site : 7 600 matchs en prennent plus de 5 millions et l'enregistrement échouait EN SILENCE
+    // (on retrouvait l'ancienne version). Les matchs de la base de saison (source FOOTBALL-DATA) sont donc gardés en mémoire seulement et rechargés depuis season-base.json
+    // à chaque ouverture ; vos matchs, décisions, journal sont enregistrés. Toute erreur d'enregistrement est mémorisée (saveStatus) pour être affichée.
+    var saveErr = null;
+    function persistView(s) { var out = {}, k, pm = {}, ks = Object.keys(s.matches), i, m; for (k in s) out[k] = s[k]; for (i = 0; i < ks.length; i++) { m = s.matches[ks[i]]; if (!(m && m.source === 'FOOTBALL-DATA')) pm[ks[i]] = m; } out.matches = pm; return out; }
+    function save() {
+      try {
+        storage.setItem(KEY, JSON.stringify(persistView(st))); saveErr = null; return true;
+      } catch (e) { saveErr = { at: Date.now(), message: String((e && e.message) || e), matches: st ? Object.keys(st.matches).length : 0 }; return false; }
+    }
     function upsert(list, now) {
-      var s = load(), added = 0, updated = 0, rejected = 0, dup = 0, touched = {}, idx = {};
+      var s = load(), added = 0, updated = 0, rejected = 0, dup = 0, touched = {}, idx = {}, qseen = Object.create(null), dseen = Object.create(null);
+        s.quarantine.forEach(function (x) { qseen[qkey(x.raw)] = 1; }); s.duplicates.forEach(function (x) { dseen[x.existing + '>' + x.candidate] = 1; });
       Object.keys(s.matches).forEach(function (k) { var x = s.matches[k]; idx[x.date + '|' + norm(x.home) + '|' + norm(x.away)] = k; });
       (list || []).forEach(function (raw) { var r = normalize(raw);
-        if (r.bad) { rejected++; s.quarantine.push({ raw: raw, issues: r.issues, at: now || Date.now() }); return; }
+        if (r.bad) { rejected++; var qk = qkey(raw); if (!qseen[qk]) { qseen[qk] = 1; s.quarantine.push({ raw: raw, issues: r.issues, at: now || Date.now() }); } return; }
         var m = r.match, had = !!s.matches[m.id], dk = m.date + '|' + norm(m.home) + '|' + norm(m.away);
-        if (idx[dk] && idx[dk] !== m.id) { dup++; s.duplicates.push({ existing: idx[dk], candidate: m.id, at: now || Date.now() }); return; } idx[dk] = m.id; if (had && JSON.stringify(s.matches[m.id].stats) === JSON.stringify(m.stats) && s.matches[m.id].hs === m.hs && s.matches[m.id].as === m.as) return;
+        if (idx[dk] && idx[dk] !== m.id) { dup++; var dkk = idx[dk] + '>' + m.id; if (!dseen[dkk]) { dseen[dkk] = 1; s.duplicates.push({ existing: idx[dk], candidate: m.id, at: now || Date.now() }); } return; } idx[dk] = m.id; if (had && JSON.stringify(s.matches[m.id].stats) === JSON.stringify(m.stats) && s.matches[m.id].hs === m.hs && s.matches[m.id].as === m.as) return;
         m.issues = r.issues.filter(function (i) { return i.sev !== 'error'; }); s.matches[m.id] = m; had ? updated++ : added++; touched['L|' + m.sport + '|' + norm(m.competition)] = 1; touched['T|' + norm(m.home)] = 1; touched['T|' + norm(m.away)] = 1; });
-      Object.keys(cache).forEach(function (k) { Object.keys(touched).forEach(function (t) { if (k.indexOf(t) === 0) delete cache[k]; }); });
+      s.quarantine = s.quarantine.filter(function (x) { var r = x.raw || {}; return !idx[(r.date || '') + '|' + norm(r.home) + '|' + norm(r.away)]; }).slice(-300); s.duplicates = s.duplicates.slice(-300);
+        Object.keys(cache).forEach(function (k) { Object.keys(touched).forEach(function (t) { if (k.indexOf(t) === 0) delete cache[k]; }); });
       var ds = Object.keys(s.matches).map(function (k) { return s.matches[k].date; }).sort(); s.meta.lastProcessed = ds.length ? ds[ds.length - 1] : null;
       if (added || updated) { s.meta.lastUpdate = new Date(now || Date.now()).toISOString(); s.meta.state = 'READY'; }
       if (added || updated || rejected || dup) log(rejected || dup ? 'WARNING' : 'UPDATE', added + ' ajouté(s), ' + updated + ' mis à jour, ' + rejected + ' en quarantaine, ' + dup + ' DUPLICATE CANDIDATE', now);
       return { added: added, updated: updated, rejected: rejected, duplicates: dup, saved: save() };
     }
+    // Résultats mémorisés : la même recherche (mêmes filtres) revient des dizaines de fois par analyse ; chaque appel triait les 7 600 matchs. Recalculé dès que la base change.
+    var pc = { ref: null, sig: '', map: Object.create(null), n: 0 };
     function played(f) {
+      f = f || {}; var s0 = load(), sig = (s0.meta && s0.meta.lastUpdate) + '|' + Object.keys(s0.matches).length;
+      if (pc.ref !== s0.matches || pc.sig !== sig || pc.n > 400) pc = { ref: s0.matches, sig: sig, map: Object.create(null), n: 0 };
+      var pkey = JSON.stringify(f), hit = pc.map[pkey]; if (hit) return hit.slice();
+      var res = playedRaw(f); pc.map[pkey] = res; pc.n++; return res.slice();
+    }
+    function playedRaw(f) {
       f = f || {}; var s = load(), t = f.team ? norm(f.team) : null, a = Object.keys(s.matches).map(function (k) { return s.matches[k]; }).filter(function (m) { return m.hs != null && m.as != null; })
         .filter(function (m) { return (!f.sport || m.sport === f.sport) && (!f.country || norm(m.country) === norm(f.country)) && (!f.competition || norm(m.competition) === norm(f.competition)) && (!f.season || m.season === f.season) && (!f.before || m.date < f.before) && (!f.from || m.date >= f.from) && (!f.to || m.date <= f.to) && (!f.strict || !m.dateApprox); });
       if (t) a = a.filter(function (m) { var h = norm(m.home) === t, aw = norm(m.away) === t; return f.venue === 'home' ? h : f.venue === 'away' ? aw : (h || aw); });
       a.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : x.id < y.id ? -1 : 1; }); return f.last ? a.slice(-f.last) : a;
     }
     function memo(key, fn) { if (!(key in cache)) cache[key] = fn(); return cache[key]; }
-    function meta() { var s = load(), ms = Object.keys(s.matches).map(function (k) { return s.matches[k]; }), T = {}, C = {};
+    var mc = { ref: null, sig: '', val: null };   // meta() parcourait les 7 600 matchs à chaque appel : résultat mémorisé tant que la base ne change pas
+    function meta() {
+      var s0 = load(), sig = (s0.meta && s0.meta.lastUpdate) + '|' + Object.keys(s0.matches).length + '|' + s0.quarantine.length + '|' + s0.duplicates.length + '|' + (s0.meta && s0.meta.lastRebuild) + '|' + s0.versions.length;
+      if (mc.ref === s0.matches && mc.sig === sig && mc.val) return Object.assign({}, mc.val);
+      var v = metaRaw(); mc = { ref: s0.matches, sig: sig, val: v }; return Object.assign({}, v);
+    }
+    function metaRaw() { var s = load(), ms = Object.keys(s.matches).map(function (k) { return s.matches[k]; }), T = {}, C = {};
       ms.forEach(function (m) { T[norm(m.home)] = 1; T[norm(m.away)] = 1; C[m.sport + '|' + norm(m.competition)] = 1; });
       return Object.assign({}, s.meta, { name: 'EA DATABASE v' + s.meta.version, matches: ms.length, played: ms.filter(function (m) { return m.hs != null; }).length, teams: Object.keys(T).length, competitions: Object.keys(C).length, quarantined: s.quarantine.length, duplicates: s.duplicates.length, schema: SCHEMA, params: 'p1', model: (EA.core && EA.core.VERSION) || '?', lastRebuild: s.meta.lastRebuild || null, versions: s.versions }); }
     function league(f) { return memo('L|' + (f.sport || '') + '|' + norm(f.competition) + '|' + (f.season || '') + '|' + (f.before || ''), function () { return aggregate(played(f)); }); }
@@ -2737,7 +2765,7 @@ try {
     function verifyDecision(d) { var c = JSON.parse(JSON.stringify(d)), h = c.hash; delete c.hash; return fnv(JSON.stringify(c)) === h; }
     // S111/S154 : reconstruction complète contrôlée avec sauvegarde et restauration automatique
     function fullRebuild(sources, now, hooks) {
-      hooks = hooks || {}; var BK = KEY + '_backup', old = load(), backup = JSON.stringify(old), had = Object.keys(old.matches).length, steps = [], t = now || Date.now();
+      hooks = hooks || {}; var BK = KEY + '_backup', old = load(), backup = JSON.stringify(persistView(old)), had = Object.keys(old.matches).length, steps = [], t = now || Date.now();
       try { storage.setItem(BK, backup); } catch (e) { log('WARNING', 'Sauvegarde préalable impossible (stockage plein) : reconstruction sans filet', t); }
       try {
         var keep = { journal: old.journal, decisions: old.decisions, decisionResults: old.decisionResults, versions: old.versions };
@@ -2754,7 +2782,7 @@ try {
         return { steps: steps, ready: m.matches > 0, result: res.result, meta: meta(), restored: false };
       } catch (e) { try { st = JSON.parse(backup); } catch (e2) { st = null; } cache = {}; load(); log('ERROR', 'FULL REBUILD échoué : ' + e.message + ' → RESTORE PREVIOUS STATE', t); save(); return { steps: steps, ready: Object.keys(load().matches).length > 0, error: e.message, restored: true, meta: meta() }; }
     }
-    return { fullRebuild: fullRebuild, addDecision: addDecision, settleDecision: settleDecision, verifyDecision: verifyDecision, decisions: function () { var s = load(); return s.decisions.map(function (x) { return { prediction: x, result: s.decisionResults[x.id] || null }; }); }, load: load, save: save, upsert: upsert, played: played, meta: meta, league: league, team: team, initialize: initialize, consensus: function (o) { return consensus(played({ before: o.before, sport: o.sport }), o); }, quarantine: function () { return load().quarantine; }, duplicates: function () { return load().duplicates; }, journal: function () { return load().journal; }, log: log, saveNow: save, reset: function () { st = null; cache = {}; try { storage.removeItem(KEY); } catch (e) { } } };
+    return { fullRebuild: fullRebuild, addDecision: addDecision, settleDecision: settleDecision, verifyDecision: verifyDecision, decisions: function () { var s = load(); return s.decisions.map(function (x) { return { prediction: x, result: s.decisionResults[x.id] || null }; }); }, load: load, save: save, saveStatus: function () { return saveErr; }, upsert: upsert, played: played, meta: meta, league: league, team: team, initialize: initialize, consensus: function (o) { return consensus(played({ before: o.before, sport: o.sport }), o); }, quarantine: function () { return load().quarantine; }, duplicates: function () { return load().duplicates; }, journal: function () { return load().journal; }, log: log, saveNow: save, reset: function () { st = null; cache = {}; try { storage.removeItem(KEY); } catch (e) { } } };
   }
   EA.database = { marketSpec: marketSpec, statTotal: statTotal, SCHEMA: SCHEMA, teamView: teamView, createStore: createStore, normalize: normalize, aggregate: aggregate, consensus: consensus, parseCSV: parseCSV, fromLegacy: fromLegacy, fromTrack: fromTrack, fromBackup: fromBackup, dedupeRows: dedupeRows, fromMemory: fromMemory, level: level, fmt: fmt, norm: norm, CFG: CFG, KEY: KEY,
     provider: { name: 'MANUAL / LOCAL DATABASE', note: 'Remplaçable par un fournisseur API : il suffit de fournir des lignes {date, home, away, hs, as, …} à initialize().' } };
@@ -3185,7 +3213,7 @@ try {
     var s = st(), m = s.meta(), all = s.played({}), ms = s.played(Object.assign(filt(), S.team.trim() && S.sec !== 'h2h' && S.sec !== 'teams' && S.sec !== 'form' && S.sec !== 'trends' && S.sec !== 'ha' ? { team: S.team.trim() } : {}));
     var h = '<div class="pro-card"><h3>📊 EA DATABASE ' + (m.state === 'READY' ? '🟢 READY' : '⚪ VIDE') + '</h3>' + kv('Version', esc(m.name)) + kv('Dernière mise à jour', esc(m.lastUpdate ? m.lastUpdate.slice(0, 10) : '—')) + kv('Dernier match traité', esc(m.lastProcessed || '—')) + kv('Matchs · équipes · compétitions', m.matches + ' · ' + m.teams + ' · ' + m.competitions) + (m.quarantined ? kv('⚠️ Quarantaine (anomalies)', m.quarantined) : '')
       + '<p class="pro-dim">Source : ' + esc(D.provider.name) + ' · fonctionne hors connexion.</p><button class="pro-btn" onclick="EA.dbui.rebuild()">Reconstruire depuis l\'historique</button> <button class="pro-btn" onclick="EA.dbui.fullRebuild()">FULL REBUILD (réparation)</button></div>';
-    h += '<div class="pro-card"><h3>🌍 Base de saison (16 championnats)</h3><p class="pro-dim">Résultats et statistiques (tirs, tirs cadrés, corners, fautes, cartons) depuis le début de la saison. Source : football-data.co.uk. Possession et xG : non disponibles dans cette source (restent UNKNOWN). Coupes d\'Europe : non couvertes.</p><button class="pro-btn" onclick="EA.dbui.loadBase()">🔄 Charger / mettre à jour la base de saison</button>' + (S.baseMsg ? '<p class="pro-dim" style="color:' + (S.baseMsg.ok ? 'var(--teal,#6EE7B7)' : 'var(--gold,#f2c14e)') + '">' + esc(S.baseMsg.t) + '</p>' : '') + '</div>';
+    h += '<div class="pro-card"><h3>🌍 Base de saison (16 championnats)</h3><p class="pro-dim">Résultats et statistiques (tirs, tirs cadrés, corners, fautes, cartons) depuis le début de la saison. Source : football-data.co.uk. Possession et xG : non disponibles dans cette source (restent UNKNOWN). Coupes d\'Europe : non couvertes. La base est gardée en mémoire et rechargée à chaque ouverture (elle n\'est pas enregistrée dans le téléphone, pour ne pas le saturer).</p><button class="pro-btn" onclick="EA.dbui.loadBase()">🔄 Charger / mettre à jour la base de saison</button>' + (saveWarn() ? '<p class="pro-dim" style="color:#ff8a8a">⚠️ ' + esc(saveWarn()) + '</p>' : '') + (S.baseMsg ? '<p class="pro-dim" style="color:' + (S.baseMsg.ok ? 'var(--teal,#6EE7B7)' : 'var(--gold,#f2c14e)') + '">' + esc(S.baseMsg.t) + '</p>' : '') + '</div>';
     h += '<div class="pro-card"><h3>🩺 Diagnostic d\'une équipe</h3><p class="pro-dim">Écrivez une équipe (et si vous voulez un championnat) : l\'application dit comment elle la reconnaît, combien de matchs elle a en base et si le classement peut être rempli.</p><input id="edbDiagTeam" placeholder="Équipe (ex. Séville)" style="width:100%;margin:6px 0;padding:9px;border-radius:8px;background:var(--panel2,#0d0f16);color:var(--text,#eee);border:1px solid var(--line,#333)"><input id="edbDiagLeague" placeholder="Championnat (optionnel, ex. La Liga)" style="width:100%;margin:0 0 6px;padding:9px;border-radius:8px;background:var(--panel2,#0d0f16);color:var(--text,#eee);border:1px solid var(--line,#333)"><button class="pro-btn" onclick="EA.dbui.diag()">🩺 Diagnostiquer</button> <button class="pro-btn" onclick="EA.dbui.showQuarantine()">⚠️ Voir les anomalies en quarantaine</button>' + (S.diagMsg ? S.diagMsg.map(function (l) { return '<p class="pro-dim">' + esc(l) + '</p>'; }).join('') : '') + '</div>';
     h += '<div class="pro-card"><h3>🏆 Résultats européens (coller)</h3><p class="pro-dim">Ligue des Champions, Europa, Conférence : copiez les résultats depuis UEFA.com (lignes du type « 08/09/2026 Club Brugge 2-3 Aston Villa ») et collez-les ici. Seuls les <b>scores</b> sont ajoutés : ces pages ne donnent ni tirs ni corners par match.</p><select id="edbEuroComp" style="width:100%;margin:6px 0;padding:9px;border-radius:8px;background:var(--panel2,#0d0f16);color:var(--text,#eee);border:1px solid var(--line,#333)"><option value="ldc">Ligue des Champions</option><option value="uel">Ligue Europa</option><option value="uecl">Ligue Conférence</option></select><textarea id="edbEuroTxt" rows="6" placeholder="Collez ici les résultats…" style="width:100%;padding:9px;border-radius:8px;background:var(--panel2,#0d0f16);color:var(--text,#eee);border:1px solid var(--line,#333);font-size:12px"></textarea><button class="pro-btn" onclick="EA.dbui.importEuro()">➕ Ajouter ces résultats</button>' + (S.euroMsg ? '<p class="pro-dim" style="color:' + (S.euroMsg.ok ? 'var(--teal,#6EE7B7)' : 'var(--gold,#f2c14e)') + '">' + esc(S.euroMsg.t) + '</p>' : '') + '</div>';
     h += '<div class="pro-card"><h3>Importer des matchs (CSV ou sauvegarde JSON)</h3><textarea class="pro-in" id="edbCsv" rows="3" placeholder="date;domicile;extérieur;compétition;saison;hs;as;corners_h;corners_a;sot_h;sot_a">' + esc(S.csv) + '</textarea><button class="pro-btn" onclick="EA.dbui.importCsv()">Importer</button> <label class="pro-btn" style="display:inline-block;cursor:pointer">📂 Choisir le fichier .json / .csv<input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" multiple style="display:none" onchange="EA.dbui.importFile(this)"></label><p class="pro-dim">Colonnes facultatives : shots_h/a, sot_h/a, corners_h/a, cards_h/a, xg_h/a… Une cellule vide reste UNKNOWN.</p></div>';
@@ -3207,7 +3235,7 @@ try {
   function sources() { var rows = D.fromLegacy(legacyDB()), mem = []; try { var raw = JSON.parse(g.localStorage.getItem('ea_pro_memory')); mem = D.fromMemory(raw && raw.analyses || []); } catch (e) { } var all = D.dedupeRows(trackHist().concat(rows, mem)); return [{ name: 'EA-HISTORY (TRACK + DB + MEMORY)', rows: all }]; }
   function hooks() { var recs = proRecs(); return { models: function () { return EA.market ? Object.keys(EA.market.perf(recs)).length + ' marché(s) suivis (modèles réels : voir 🧰 Moteurs)' : 'n/a'; }, calibrate: function () { return EA.calibration ? EA.calibration.buckets(recs).n + ' observation(s) de calibration' : 'n/a'; } }; }
   function rebuild() { try { S.log = st().initialize(sources()); } catch (e) { S.log = { steps: [], ready: false, error: e.message }; } render(); }
-  function fullRebuild() { try { S.log = st().fullRebuild(sources(), Date.now(), hooks()); } catch (e) { S.log = { steps: [], ready: false, error: e.message, restored: true }; } render(); }
+  function fullRebuild() { try { S.log = st().fullRebuild(sources(), Date.now(), hooks()); } catch (e) { S.log = { steps: [], ready: false, error: e.message, restored: true }; } render(); setTimeout(function () { loadBase(true); }, 50); }
   function importText(text) {
     var tx = String(text || '').trim(), rows;
     if (tx.charAt(0) === '{' || tx.charAt(0) === '[') {   // sauvegarde JSON de l'appli, ou tableau de matchs
@@ -3237,15 +3265,29 @@ try {
   function loadBase(auto) {
     var say = function (t, ok) { S.baseMsg = { t: t, ok: !!ok }; try { if (document.getElementById('edbRoot')) render(); } catch (e) { } };
     // le fichier est cherché à la racine (dépôt « à plat »), puis dans data/ (dépôt avec dossiers)
-    var grab = function (paths) { var q = paths.shift(); return fetch(q, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).catch(function (e) { if (paths.length) return grab(paths); throw e; }); };
+    var grab = function (paths) { var q = paths.shift(); return fetch(q, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).catch(function (e) { if (paths.length) return grab(paths); throw e; }); };
+    if (S.baseBusy) return Promise.resolve();   // un chargement est déjà en cours
+    S.baseBusy = true;
     return grab(['season-base.json', 'data/season-base.json']).then(function (j) {
-      if (!j || !Array.isArray(j.rows) || !j.rows.length) { if (!auto) say('La base de saison est encore vide : elle se remplit quand la mise à jour GitHub a tourné (README, « Base de saison »). En attendant, importez les fichiers CSV de football-data.co.uk avec le bouton ci-dessous.', false); return; }
-      var res = st().initialize([{ rows: keepUserData(j.rows) }]);
-      try { localStorage.setItem('ea_base_loaded_at', String(Date.now())); } catch (e) { }
-      try{ refreshLeagueDatalist('football','leagueListGe'); refreshTeamDatalist('football','teamListGe'); }catch(e){}
-      say('Base de saison chargée : ' + j.rows.length + ' matchs (' + (j.season || '?') + ', ' + Object.keys(j.leagues || {}).length + ' championnats) — ' + res.result.added + ' ajoutés, ' + res.result.updated + ' mis à jour. Fichier généré le ' + (j.generatedAt ? j.generatedAt.slice(0, 10) : '?') + '.', true);
-    }).catch(function (e) { if (!auto) say('Base de saison indisponible (' + e.message + ') : êtes-vous hors ligne ? Réessayez avec du réseau.', false); });
+      if (!j || !Array.isArray(j.rows) || !j.rows.length) { S.baseBusy = false; if (!auto) say('La base de saison est encore vide : elle se remplit quand la mise à jour GitHub a tourné (README, « Base de saison »). En attendant, importez les fichiers CSV de football-data.co.uk avec le bouton ci-dessous.', false); return; }
+      var rows = keepUserData(j.rows), total = rows.length, i = 0, added = 0, updated = 0, B = 350;
+      return new Promise(function (resolve) {   // par paquets de 350 matchs : l'écran reste utilisable pendant le chargement
+        (function step() {
+          if (i >= total) {
+            try { localStorage.setItem('ea_base_loaded_at', String(Date.now())); } catch (e) { }
+            try { refreshLeagueDatalist('football', 'leagueListGe'); refreshTeamDatalist('football', 'teamListGe'); } catch (e) { }
+            var warn = st().saveStatus && st().saveStatus();
+            say('Base de saison chargée : ' + j.rows.length + ' matchs (' + (j.season || '?') + (j.previousSeason ? ' + ' + j.previousSeason : '') + ', ' + Object.keys(j.leagues || {}).length + ' championnats) — ' + added + ' ajoutés, ' + updated + ' mis à jour. Fichier généré le ' + (j.generatedAt ? j.generatedAt.slice(0, 10) : '?') + '. Gardée en mémoire et rechargée à chaque ouverture.' + (warn ? ' ⚠️ Le téléphone n\'a pas pu enregistrer vos données (stockage plein).' : ''), !warn);
+            S.baseBusy = false; resolve(); return;
+          }
+          var r = st().upsert(rows.slice(i, i + B)); added += r.added; updated += r.updated; i += B;
+          if (!auto) say('Chargement de la base… ' + Math.min(i, total) + ' / ' + total, true);
+          setTimeout(step, 0);
+        })();
+      });
+    }).catch(function (e) { S.baseBusy = false; if (!auto) say('Base de saison indisponible (' + e.message + ') : êtes-vous hors ligne ? Réessayez avec du réseau.', false); });
   }
+  function saveWarn() { var w = st().saveStatus && st().saveStatus(); return w ? 'Le téléphone refuse d\'enregistrer la base de données (stockage du navigateur plein) : vos nouvelles données ne seront pas conservées. Envoyez une sauvegarde (Histoire → Réglages), puis libérez de la place (vider « Images et fichiers en cache » seulement).' : ''; }
   function diag() {
     var q = ((document.getElementById('edbDiagTeam') || {}).value || '').trim(), lg = ((document.getElementById('edbDiagLeague') || {}).value || '').trim(), L = [];
     if (!q) { S.diagMsg = ['Écrivez d\'abord un nom d\'équipe.']; render(); return; }
@@ -3293,7 +3335,9 @@ try {
   EA.dbui = { h: { esc: esc, kv: kv, card: card, pct: pct, a2: a2, prov: prov, pager: pager, S: S, st: st, render: render, proRecs: proRecs, filt: filt, rowsR: rowsR }, fullRebuild: fullRebuild, loadBase: loadBase, importEuro: importEuro, diag: diag, showQuarantine: showQuarantine, extra: {}, extraSecs: [], setSection: function (x) { S.sec = x; S.page = 0; render(); }, analyze: analyze, sources: sources, rebuild: rebuild, importCsv: importCsv, importText: importText, importFile: importFile, render: render, store: st };
   function injectStyle() { if (document.getElementById('edbStyle')) return; var s = document.createElement('style'); s.id = 'edbStyle'; s.textContent = '#edbRoot{max-width:100%;overflow-x:hidden}#edbRoot .pro-kv span{overflow-wrap:anywhere}#edbRoot .pro-btn{min-height:40px}#edbRoot .pro-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}#edbRoot details{margin:6px 0}#edbRoot summary{cursor:pointer;padding:6px 0;overflow-wrap:anywhere}#edbRoot textarea.pro-in{min-height:84px}'; try { (document.head || document.documentElement).appendChild(s); } catch (e) { } }
   function autoSync() { try { var src = sources(), rows = src.reduce(function (a, x) { return a.concat(x.rows); }, []); if (!rows.length) return; if (st().meta().state !== 'READY') st().initialize(src); else st().upsert(rows); } catch (e) { try { st().log('ERROR', 'Mise à jour automatique : ' + e.message); st().saveNow(); } catch (e2) { } } }
-  function boot() { injectStyle(); setTimeout(autoSync, 1500); setTimeout(autoSync, 6000); setTimeout(function () { if (baseDue()) loadBase(true); }, 3500); }   // base de saison rechargée toute seule si absente (données effacées) ou ancienne
+  function baseInMemory() { try { var ms = st().load().matches; for (var k in ms) { if (ms[k].source === 'FOOTBALL-DATA') return true; } } catch (e) { } return false; }
+  // La base de saison n'est plus enregistrée dans le téléphone (trop volumineuse : l'enregistrement échouait) : elle est rechargée depuis season-base.json à chaque ouverture.
+  function boot() { injectStyle(); setTimeout(autoSync, 1500); setTimeout(autoSync, 6000); setTimeout(function () { loadBase(true); }, 900); }   // une fois par ouverture : même si une ancienne copie (incomplète) de la base était restée enregistrée dans le téléphone
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', mount); document.addEventListener('DOMContentLoaded', boot); } else { mount(); boot(); }
 })(typeof window !== 'undefined' ? window : global);
 
@@ -5449,7 +5493,10 @@ try {
 (function (root) {
   'use strict';
   var VERSION = 'EA-LEAGUE-1.0';
-  function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  // Ces trois fonctions sont appelées des dizaines de milliers de fois (une par match et par recherche) : leurs résultats sont mémorisés (noms d'équipes et de championnats en nombre limité).
+  var NC = Object.create(null), LC = Object.create(null), TC = Object.create(null), MEMO_N = 0;
+  function memoReset() { if (++MEMO_N > 60000) { NC = Object.create(null); LC = Object.create(null); TC = Object.create(null); MEMO_N = 0; } }
+  function norm(s) { var k = s == null ? '' : String(s), v = NC[k]; if (v !== undefined) return v; v = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); memoReset(); NC[k] = v; return v; }
   // Variantes courantes d'écriture -> clé unique. Table courte et sûre ; un nom inconnu garde sa propre clé.
   var LEAGUE_ALIAS = { premiereligue: 'premierleague', premiereleague: 'premierleague', epl: 'premierleague', englishpremierleague: 'premierleague',
     primeradivision: 'laliga', laliga1: 'laliga', laligaea: 'laliga', laliga2: 'segundadivision', segunda: 'segundadivision', laligahypermotion: 'segundadivision', laligasmartbank: 'segundadivision',
@@ -5458,7 +5505,7 @@ try {
     primeiraliga: 'ligaportugal', liganos: 'ligaportugal', portugalliga: 'ligaportugal', sperlig: 'superlig', trendyolsuperlig: 'superlig', scottishpremiership: 'scottishpremiership', scotlandpremiership: 'scottishpremiership',
     liguedeschampions: 'championsleague', uefachampionsleague: 'championsleague', ldc: 'championsleague', ligueeuropa: 'europaleague', uefaeuropaleague: 'europaleague', uel: 'europaleague',
     ligueconference: 'conferenceleague', liguedelaconference: 'conferenceleague', uefaconferenceleague: 'conferenceleague', uecl: 'conferenceleague', championnatd: 'championship', efl: 'championship', serie1: 'seriea', ligue1ubereats: 'ligue1', ligue1mcdonalds: 'ligue1', ligue2bkt: 'ligue2' };
-  function leagueKey(name) { var k = norm(name).replace(/[^a-z0-9]+/g, ''); return LEAGUE_ALIAS[k] || k; }
+  function leagueKey(name) { var n = name == null ? '' : String(name), v = LC[n]; if (v !== undefined) return v; var k = norm(n).replace(/[^a-z0-9]+/g, ''); v = LEAGUE_ALIAS[k] || k; memoReset(); LC[n] = v; return v; }
   // Surnoms usuels -> nom tel qu'écrit dans la base (football-data). Table courte ; le reste passe par la recherche exacte puis unique.
   var TEAM_ALIAS = { psg: 'paris saint-germain', om: 'marseille', ol: 'lyon', barca: 'barcelona', 'fc barcelone': 'barcelona', barcelone: 'barcelona', real: 'real madrid', atletico: 'atletico madrid', 'atletico de madrid': 'atletico madrid',
     'man utd': 'manchester united', 'man u': 'manchester united', 'man united': 'manchester united', 'man city': 'manchester city', spurs: 'tottenham', juve: 'juventus', bayern: 'bayern munich', 'bayern munchen': 'bayern munich',
@@ -5476,7 +5523,7 @@ try {
     munich: 'bayern munich', bayern: 'bayern munich', majorque: 'mallorca', valence: 'valencia', bilbao: 'ath bilbao', 'athletic club': 'ath bilbao', 'saint-etienne': 'st etienne', 'saint etienne': 'st etienne',
     'olympique lyonnais': 'lyon', 'olympique de marseille': 'marseille', 'olympique marseille': 'marseille', anvers: 'antwerp', bruges: 'club brugge', gand: 'gent', psv: 'psv eindhoven', sporting: 'sporting cp', braga: 'sp braga',
     'leeds united': 'leeds', 'west ham united': 'west ham', 'leicester city': 'leicester', 'brighton & hove albion': 'brighton', 'brighton and hove albion': 'brighton', 'newcastle utd': 'newcastle', 'slavia prague': 'slavia praha', 'bodo/glimt': 'bodo glimt', 'bodo glimt': 'bodo glimt' };
-  function teamKey(name) { var k = norm(name); return TEAM_EQUIV[k] || k; }
+  function teamKey(name) { var n = name == null ? '' : String(name), v = TC[n]; if (v !== undefined) return v; var k = norm(n); v = TEAM_EQUIV[k] || k; memoReset(); TC[n] = v; return v; }
   function ok(m) { return m && m.home && m.away && m.hs != null && m.as != null; }
   function seasonOf(matches, key) { var best = null; matches.forEach(function (m) { if (leagueKey(m.competition) === key && m.season && (!best || m.season > best)) best = m.season; }); return best; }
 
@@ -6371,7 +6418,7 @@ document.getElementById('startBtn').addEventListener('click', ()=>{
    déployé (voir ea-server/README.md) avant de distribuer l'appli à
    d'autres personnes pour activer réellement le contrôle d'accès.
 ================================================================= */
-const SERVER_URL = 'https://ea-server-mkww.onrender.com';
+const SERVER_URL = 'https://ea-server-615a.onrender.com';
 const WAVE_PAYMENT_NUMBER = '+225 07 69 50 43 04';
 // ⚠️ À REMPLACER par ton vrai numéro WhatsApp Business (format international, sans espaces
 // ni "+" pour le lien wa.me — ex: '2250769504304'). Laissé identique au numéro Wave par défaut.
@@ -8267,7 +8314,8 @@ function refreshTeamDatalist(sport, datalistId){
   el.innerHTML = [...names].sort((a,b)=>a.localeCompare(b)).map(n=>`<option value="${n}"></option>`).join('');
 }
 /* BASE DE SAISON (EA DATABASE) -> analyse : matchs de la base, listes de championnats / équipes, moyennes de la saison en cours, remplissage des séries. */
-function eaDbMatches(){ try{ const s=EA.dbui.store().load(); return Object.keys(s.matches).map(k=>s.matches[k]); }catch(e){ return []; } }
+let __dbArr = {ref:null, sig:'', arr:[]};   // liste des matchs réutilisée tant que la base ne change pas (elle était reconstruite à chaque appel : 7 600 matchs)
+function eaDbMatches(){ try{ const s=EA.dbui.store().load(), ks=Object.keys(s.matches), sig=ks.length+'|'+(s.meta&&s.meta.lastUpdate); if(__dbArr.ref===s.matches && __dbArr.sig===sig) return __dbArr.arr; const arr=ks.map(k=>s.matches[k]); __dbArr={ref:s.matches, sig, arr}; return arr; }catch(e){ return []; } }
 let __dbLeagueMemo = {k:'', v:null};
 function dbLeagueStats(league){
   if(!window.EAL || !(league||'').trim()) return null;
@@ -12645,7 +12693,7 @@ async function renderHistorySettingsCards(){
         <div id="importStatusMsg" style="font-family:'IBM Plex Mono',monospace; font-size:9px; color:var(--text-faint); margin-top:6px;"></div>
         <div id="backupInfoMsg" style="font-size:11.5px; margin-top:8px;"></div>
         <div style="font-size:11px; color:var(--text-dim); margin-top:6px; line-height:1.45;">⚠️ Pour libérer de la place sur le téléphone : dans Chrome, cochez seulement <b>« Images et fichiers en cache »</b>. Ne cochez <b>pas</b> « Cookies et données de sites » : c'est ce qui efface vos matchs. « Envoyer » met une copie en dehors du navigateur.</div>
-        <div style="font-size:10.5px; color:var(--text-faint); margin-top:6px;">Version de l'application : v56 (13 déc. 2026)</div>
+        <div style="font-size:10.5px; color:var(--text-faint); margin-top:6px;">Version de l'application : v57 (14 déc. 2026)</div>
       </div>
     </div>`;
 
@@ -12906,12 +12954,18 @@ async function initApp(){
   function persist() {
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(function (ok) { lsSet('ea_persist', ok ? '1' : '0'); refresh(); }).catch(function () { }); } catch (e) { }
   }
+  function usageText(el) {   // le navigateur limite chaque site à environ 5,2 millions de caractères : au-delà, plus rien ne s'enregistre
+    var n = 0, big = [], i, k, len; try { for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); len = k.length + (localStorage.getItem(k) || '').length; n += len; big.push([k, len]); } } catch (e) { }
+    big.sort(function (a, b) { return b[1] - a[1]; }); var mb = function (x) { return (x / 1e6).toFixed(1).replace('.', ','); };
+    if (n > 3.9e6) el.style.color = 'var(--gold)';
+    return ' Stockage utilisé : ' + mb(n) + ' M sur 5,2 M' + (n > 3.9e6 ? ' ⚠️ presque plein (plus gros : ' + big.slice(0, 3).map(function (b) { return b[0] + ' ' + mb(b[1]); }).join(', ') + ').' : '.');
+  }
   function refresh() {
     var el = document.getElementById('backupInfoMsg'); if (!el) return;
     var l = last(), n = trackN(), old = !l || Date.now() - l.t > 3 * DAY, p = lsGet('ea_persist');
     el.style.color = old && n > 0 ? 'var(--gold)' : 'var(--teal)';
     el.textContent = (l ? 'Dernière sauvegarde : ' + ago(l.t) + (l.shared ? ' (envoyée hors du navigateur)' : ' (fichier téléchargé)') + '.' : 'Aucune sauvegarde faite sur cet appareil.') +
-      ' ' + n + ' match(s) analysé(s).' + (p === '1' ? ' Stockage protégé contre l\u2019effacement automatique.' : '');
+      ' ' + n + ' match(s) analysé(s).' + (p === '1' ? ' Stockage protégé contre l\u2019effacement automatique.' : '') + usageText(el);
   }
   function bar(html) {
     var old = document.getElementById('eaSafeBar'); if (old) old.remove();
