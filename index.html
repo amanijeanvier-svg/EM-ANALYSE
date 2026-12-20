@@ -180,6 +180,8 @@ body{
 }
 ::selection{background:var(--gold); color:var(--ink);}
 .hidden{display:none !important;}
+#subscribeGate{display:none !important;}
+.tab[data-tab="comm"], .tab[data-tab="classement"]{display:none !important;}
 button{font-family:inherit; cursor:pointer; background:none; border:none;}
 input{font-family:inherit;}
 
@@ -1357,7 +1359,7 @@ html[data-fx="max"] body::after{ content:""; position:fixed; inset:0; pointer-ev
         </div>
       </details>
 
-      <details class="aide-section">
+      <details class="aide-section" style="display:none !important;">
         <summary>Mon abonnement</summary>
         <div class="aide-body">
           <p>Un essai gratuit de <strong id="aideTrialDays">7 jours</strong> est offert à l'inscription, avec accès complet aux deux disciplines et à la Communauté pour tout découvrir. Passé ce délai, l'accès nécessite une formule payante, réglée par Wave au numéro communiqué dans l'appli.</p>
@@ -1402,7 +1404,7 @@ html[data-fx="max"] body::after{ content:""; position:fixed; inset:0; pointer-ev
         </div>
       </div>
 
-      <div class="profil-card">
+      <div class="profil-card" style="display:none !important;">
         <h4>💳 Mon abonnement</h4>
         <div id="profilAboBody" style="font-size:13px; line-height:1.7; color:var(--text-dim);">Chargement…</div>
         <div style="display:flex; gap:8px; margin:10px 0;">
@@ -6775,6 +6777,10 @@ async function fetchPublicStats(){
   }catch(e){ /* silencieux : ce n'est qu'un argument de confiance, jamais bloquant */ }
 }
 async function runAccessGate(){
+  // Appli libre : plus d'inscription, de connexion ni d'abonnement — entrée directe.
+  return enterApp();
+}
+async function _runAccessGateLegacy(){
   const gateEl2 = document.getElementById('subscribeGate');
   gateEl2.classList.remove('hidden');
   fetchPublicStats(); // affiché avant même de savoir si la personne va se connecter ou s'inscrire
