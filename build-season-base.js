@@ -19,14 +19,14 @@ const OUT = FLAT ? path.join(__dirname, 'season-base.json') : path.join(__dirnam
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const p = F.parse(await res.text(), { div, season: sc });
         if (p.issues.length) throw new Error(p.issues.join(', '));
-        p.rows.forEach(r => rows.push(r)); leagues[div][isCur ? 'matches' : 'previousMatches'] = p.rows.length;
+        p.rows.forEach(r => rows.push(r)); leagues[div][isCur ? 'matches' : 'previousMatches'] = p.rows.length; if (isCur) leagues[div].lastDate = p.rows.reduce((m, r) => r.date > m ? r.date : m, '');
       } catch (e) {
         // échec : on garde ce que la version précédente du fichier contenait pour ce championnat et cette saison
         const kept = keepOld.filter(r => r.div === div && r.season === lb); kept.forEach(r => rows.push(r)); leagues[div][isCur ? 'matches' : 'previousMatches'] = kept.length;
         if (isCur) { leagues[div].ok = false; leagues[div].error = String(e.message || e); } else leagues[div].previousError = String(e.message || e);
       }
     }
-    console.log(div.padEnd(4), F.DIVS[div][1].padEnd(22), leagues[div].ok ? 'OK    ' : 'ÉCHEC ', leagues[div].matches, '+', leagues[div].previousMatches, 'matchs (saison précédente)', leagues[div].error || '', leagues[div].previousError ? '| précédente : ' + leagues[div].previousError : '');
+    console.log(div.padEnd(4), F.DIVS[div][1].padEnd(22), leagues[div].ok ? 'OK    ' : 'ÉCHEC ', leagues[div].matches, '+', leagues[div].previousMatches, 'matchs (saison précédente) · dernier match :', leagues[div].lastDate || '?', leagues[div].error || '', leagues[div].previousError ? '| précédente : ' + leagues[div].previousError : '');
   }
   if (!Object.values(leagues).some(l => l.ok)) { console.error('Aucun téléchargement réussi : fichier non modifié.'); process.exit(1); }
   rows.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
